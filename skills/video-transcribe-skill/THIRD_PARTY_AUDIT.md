@@ -71,13 +71,13 @@ external links, exclude Python bytecode and macOS sidecars, and normalize tar
 ownership and timestamps. Update archive hashes and provenance together.
 Ordinary installation must use these local reviewed archives without network.
 
-## Verification and recovery
+## Verification
 
 - Regression tests extract the current archive, compare its metadata with the repository owners, and run with an empty Deno cache.
 - A native canvas import and upstream lockfile comparison verify the packaged runtime.
 - Shared-boundary tests exercise unsafe protocols and HTTP/HTTPS/SOCKS controls. CLI tests deny all network access; HTTP tests permit loopback only and require a 400 response for rejected proxies.
 - Live verification must establish an actual fresh nonempty token, not only plugin registration. Use public video subtitles without browser cookies or media downloads.
-- Keep the previous reviewed archives when promoting a new manifest. Restore the previous manifest and companion metadata together, then rerun `install-local.sh` to roll back. The working pre-migration source snapshot is retained with the local security review artifacts.
+- bgutil 1.3.1 is retired. Its downgrade archives and staging runtime copies were removed after verification of 2.0.2. Ordinary installation uses only the reviewed inputs in `config/vendor-manifest.toml`.
 
 ## Chosen mitigations
 

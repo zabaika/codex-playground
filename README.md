@@ -42,14 +42,13 @@ Workspace for local Codex-oriented projects, tools, plugins, skills, and shared 
 
 ## Python dependency follow-ups
 
-The following projects use reviewed temporary distributions. Exact versions,
+The following environment uses a reviewed temporary distribution. Exact versions,
 compatibility ranges, hashes and provenance remain in their owning inputs.
 Review official metadata and wheel tags before replacing them for a selected Python.
 
 | Project / environment | Temporary distribution | Replacement and verification |
 | --- | --- | --- |
-| [video-transcribe-skill](./skills/video-transcribe-skill/README.md), also used by `video-to-obsidian-kb` | Local transcript API wheel with adjusted compatibility metadata; Python sources unchanged | Adopt a compatible official release. Review the archive, manifest, lockfile and hashes, then run offline install/parser/runner tests and reinstall. See the [audit record](./skills/video-transcribe-skill/THIRD_PARTY_AUDIT_YOUTUBE_TRANSCRIPT_API.md) and [manifest](./skills/video-transcribe-skill/config/vendor-manifest.toml). |
-| [Shared skill validation](./skills/README.md#skill-validation), `skills/.venv-validation` | Reviewed pure-Python PyYAML wheel with its optional C extension disabled | Adopt an official compatible ARM64 wheel. Review any change to [dependency inputs](./skills/requirements-validation.txt), prepare the environment and rerun skill validation and affected contract tests. |
+| [Shared skill validation](./skills/README.md#skill-validation), `skills/.venv-validation` | Reviewed pure-Python PyYAML wheel with its optional C extension disabled | PyYAML 6.0.4 is not a suitable replacement: it reverses precedence for overlapping keys in YAML sequence merges (`<<: [*FIRST, *SECOND]`). Keep the reviewed 6.0.3 build until a compatible official release passes regression checks. See [validation guidance](./skills/README.md#skill-validation). |
 
 Pure-Python wheels preserve functionality; optional native extensions can affect
 performance. Never relabel an incompatible wheel or silently replace audited inputs.

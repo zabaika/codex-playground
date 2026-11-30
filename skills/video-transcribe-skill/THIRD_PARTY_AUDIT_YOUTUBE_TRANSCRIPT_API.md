@@ -3,12 +3,12 @@
 Reviewed artifact:
 
 - Package: `youtube-transcript-api`
-- Version: `1.2.4`
+- Version: `1.2.5`
 
 ## What was reviewed
 
 - PyPI project metadata
-- wheel metadata for `youtube-transcript-api==1.2.4`
+- wheel metadata for `youtube-transcript-api==1.2.5`
 - wheel metadata for direct dependency `requests==2.32.5`
 - package source files:
   - `_api.py`
@@ -105,7 +105,7 @@ and the `CHANGELOG.md` included in the official source archive.
 
 ### Locally identified youtube-transcript-api metadata patch
 
-The latest official `youtube-transcript-api==1.2.4` declares
+At the time of that revision, official `youtube-transcript-api==1.2.4` declared
 `Requires-Python: >=3.8,<3.15`. The user explicitly approved a local compatibility
 build for Python 3.15 rather than retaining Python 3.14.
 
@@ -120,3 +120,46 @@ build for Python 3.15 rather than retaining Python 3.14.
   parsing, retry and authentication behavior are not modified by the patch.
 - Compatibility is limited to the local tested runtime. Upstream support for
   Python 3.15 is not claimed. Offline parser and runner tests remain required.
+
+## Official transcript API replacement (2026-11-30)
+
+The reviewed wheel set now uses the unmodified official
+`youtube_transcript_api-1.2.5-py3-none-any.whl`. Its metadata permits
+`>=3.8,<3.16` and explicitly lists Python 3.15. The local `1.2.4+py315`
+metadata patch above is historical and is no longer a runtime dependency.
+
+- Official wheel SHA256:
+  `e79323bcb2daebed25773fef51a8dd10fee2ff39fb5993dccbe060470d6721ea`.
+- Official source archive SHA256:
+  `5e750bd1bac188c1b4afeaf20464ba4dd7a5fb05617f48463f9faa5bace683cc`.
+- Every wheel RECORD digest and size was verified against the downloaded
+  artifact. Every packaged Python source matches the official source archive.
+- Production Python sources are byte-identical to the preceding reviewed
+  version; the changed Python source is an upstream test. The dependency
+  requirements remain satisfied by the six existing locked wheels, whose
+  bytes and versions are preserved.
+- The new wheel-set archive is
+  `youtube-transcript-api-wheels-1.2.5-py315-macos-universal2-cn352.tar.gz`.
+  Its SHA256 is
+  `38ecabca0d2cbc4a339602b0c0f88fabac8519c4e4527451bcc8d853fa543df4`.
+  The manifest now records `local_modifications = false`; every wheel is an
+  official distribution. Lockfile and manifest identify the same reviewed set.
+- Isolated offline hash-locked dependency planning and installation passed on
+  ARM64 CPython 3.15.2. Fixture transcript parsing passed. The isolated skill
+  installer/runtime suite passed 29 tests and the wrapper suite passed 8 tests.
+- The canonical installer deployed the same reviewed set. Actual-runtime parser
+  checks and both unchanged charset-normalizer native imports passed. A public
+  YouTube run through the ordinary runner used `youtube-transcript-api` directly
+  and saved Russian SRT subtitles with 317 cues; no browser cookies, fallback
+  engine or media download was needed.
+- Superseded Python 3.14 and patched Python 3.15 wheel-set archives, the loose
+  patched wheel and obsolete transcript runtime copies were removed after
+  checking active consumers. Historical reports and the still-required PyYAML
+  6.0.3 wheel were preserved. The former bgutil 1.3.1 rollback was verified with
+  the official transcript API set before its archives and staging runtimes were
+  retired; it is no longer a supported installation path.
+
+Sources: [official PyPI release](https://pypi.org/project/youtube-transcript-api/1.2.5/)
+and its published source archive. Normal installation continues to use local
+audited archives only. Historical findings above describe their dated snapshots,
+not the current package's compatibility metadata.

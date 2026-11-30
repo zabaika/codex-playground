@@ -37,22 +37,22 @@ metadata_files = [
 [vendor.youtube_transcript_api_wheels]
 kind = "audited-wheel-set"
 primary_package = "youtube-transcript-api"
-primary_version = "1.2.4+py315"
+primary_version = "1.2.5"
 # Reviewed build provenance only; compatibility is checked from locked wheels.
 build_python = "3.15"
 platform = "macosx_10_15_universal2"
-archive = "video-transcribe-skill/youtube-transcript-api-wheels-py315-macos-universal2-cn352.tar.gz"
-sha256 = "d8d03dad400d41667105faa15a8460dc4b88edcb4274db24eefbbd0bdd55a0dc"
+archive = "video-transcribe-skill/youtube-transcript-api-wheels-1.2.5-py315-macos-universal2-cn352.tar.gz"
+sha256 = "38ecabca0d2cbc4a339602b0c0f88fabac8519c4e4527451bcc8d853fa543df4"
 install_subdir = "vendor/youtube-transcript-api/wheels"
 audit_doc = "THIRD_PARTY_AUDIT_YOUTUBE_TRANSCRIPT_API.md"
-local_modifications = true
+local_modifications = false
 metadata_files = [
   "third_party/youtube-transcript-api/requirements.lock",
 ]
 
 [[vendor.youtube_transcript_api_wheels.packages]]
 name = "youtube-transcript-api"
-version = "1.2.4+py315"
+version = "1.2.5"
 
 [[vendor.youtube_transcript_api_wheels.packages]]
 name = "requests"

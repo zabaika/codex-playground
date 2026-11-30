@@ -10,5 +10,5 @@ requests==2.32.5 \
   --hash=sha256:2462f94637a34fd532264295e186976db0f5d453d1cdd31473c85a6a161affb6
 urllib3==2.6.3 \
   --hash=sha256:bf272323e553dfb2e87d9bfd225ca7b0f467b919d7bbd355436d3fd37cb0acd4
-youtube-transcript-api==1.2.4+py315 \
-  --hash=sha256:fbd1ddc05a91283f842064163ab4ecacf24d26a089036a21b699570a0e343ce8
+youtube-transcript-api==1.2.5 \
+  --hash=sha256:e79323bcb2daebed25773fef51a8dd10fee2ff39fb5993dccbe060470d6721ea
