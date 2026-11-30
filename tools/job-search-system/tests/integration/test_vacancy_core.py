@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
 import unittest
+from unittest.mock import patch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +54,7 @@ from job_search.application.services.resume_roast_report_service import ResumeRo
 from job_search.application.services.vacancy_normalization_service import VacancyNormalizationService  # noqa: E402
 from job_search.application.services.vacancy_ranking_service import VacancyRankingService  # noqa: E402
 from job_search.application.services.vacancy_url_enrichment_service import VacancyUrlEnrichmentService  # noqa: E402
+from job_search.application.services import platform_domains  # noqa: E402
 from job_search.application.services.vacancy_resume_service import VacancyResumeService  # noqa: E402
 from job_search.application.commands.candidate import RegisterCandidateSource, GenerateCandidateProfileDraftFromSources, ConfirmCandidateProfileDraft, GenerateResumeMarkdown, FinalizeResumeMarkdown  # noqa: E402
 from job_search.infrastructure.db.connection import load_connection  # noqa: E402
@@ -238,6 +240,43 @@ class VacancyCoreIntegrationTest(unittest.TestCase):
         self.assertEqual(len(vacancies), 1)
         self.assertEqual(imported["seed"]["seed_status"], "imported")
         self.assertEqual(vacancies[0]["role_title"], "Platform Director")
+
+    def test_configured_domain_aliases_support_preview_and_confirmed_import(self) -> None:
+        with TemporaryDirectory() as directory:
+            config_dir = Path(directory)
+            text = (PROJECT_ROOT / "config/platform-domains.example.toml").read_text()
+            text = text.replace('linkedin = ["linkedin.com"]',
+                                'linkedin = ["linkedin.com", "professional.example"]')
+            text = text.replace('hh_ru = ["hh.ru"]',
+                                'hh_ru = ["hh.ru", "headhunter.example"]')
+            (config_dir / "platform-domains.local.toml").write_text(text)
+            catalog = platform_domains.load_platform_domains(config_dir)
+        cases = [
+            ("linkedin", "https://professional.example/jobs/view/123",
+             "Title: Platform Engineer\nCompany: Example Cloud"),
+            ("hh_ru", "https://headhunter.example/vacancy/456",
+             "[Engineering Lead](https://headhunter.example/vacancy/456)\n"
+             "[Another Cloud](https://headhunter.example/employer/789)\nМосква"),
+        ]
+        with patch.object(platform_domains, "PLATFORM_DOMAINS", catalog):
+            for platform, url, content in cases:
+                with self.subTest(platform=platform):
+                    created = self.handlers.create_vacancy_url_enrichment_seed(
+                        CreateVacancyUrlEnrichmentSeed(candidate_id=self.candidate_id, source_url=url)
+                    )
+                    seed_id = created["seed"]["url_seed_id"]
+                    self.assertEqual(created["seed"]["platform"], platform)
+                    preview = self.handlers.preview_vacancy_url_enrichment_seed(
+                        PreviewVacancyUrlEnrichmentSeed(candidate_id=self.candidate_id,
+                            url_seed_id=seed_id, content_text=content)
+                    )
+                    self.assertTrue(preview["preview"]["importable"], preview["preview"]["warnings"])
+                    imported = self.handlers.confirm_vacancy_url_enrichment_import(
+                        ConfirmVacancyUrlEnrichmentImport(candidate_id=self.candidate_id, url_seed_id=seed_id)
+                    )
+                    self.assertEqual(imported["seed"]["seed_status"], "imported")
+                    self.assertEqual(len(imported["imported"]), 1)
+                    self.assertTrue(imported["imported"][0]["canonical_vacancy_id"])
 
     def test_processed_vacancy_sets_material_change_on_new_occurrence(self) -> None:
         imported = self.handlers.import_vacancy_batch(

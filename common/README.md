@@ -12,6 +12,10 @@ Use `common/` for code and config that are:
 
 ## Current Contents
 
+- [urls.py](./urls.py)
+  URL hostname comparison with explicit subdomain matching at DNS label boundaries.
+  Callers retain scheme validation and network-access policy.
+
 - [python_runtime.py](./python_runtime.py), [python_runtime.sh](./python_runtime.sh)
   and [config/python.toml](./config/python.toml)
   Shared installed-Python selection and observed runtime bindings. The policy

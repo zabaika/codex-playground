@@ -5,6 +5,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from job_search.application.commands.vacancy import VacancyImportItem
+from job_search.application.services.platform_domains import platform_matches_url
 from job_search.infrastructure.board_adapters.generic_vacancy_text_adapter import GenericVacancyTextAdapter
 from job_search.infrastructure.board_adapters.hh_ru_vacancy_adapter import HhRuVacancyAdapter
 from job_search.infrastructure.board_adapters.linkedin_vacancy_adapter import LinkedInVacancyAdapter
@@ -46,11 +47,9 @@ class VacancyUrlEnrichmentService:
         }
 
     def infer_platform(self, source_url: str) -> str:
-        host = urlsplit(source_url).netloc.lower()
-        if "linkedin.com" in host:
-            return "linkedin"
-        if host == "hh.ru" or host.endswith(".hh.ru"):
-            return "hh_ru"
+        for platform in ("linkedin", "hh_ru"):
+            if platform_matches_url(source_url, platform, allow_subdomains=True):
+                return platform
         return "generic"
 
     def normalize_url(self, source_url: str) -> str:

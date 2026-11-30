@@ -16,6 +16,20 @@ SPEC.loader.exec_module(telegram_agent_worker)
 
 
 class TelegramAgentWorkerTests(unittest.TestCase):
+    def test_search_redirect_decoding_requires_duckduckgo_domain(self):
+        for host, unwrap in [("duckduckgo.com", True),
+                             ("www.duckduckgo.com:443", True),
+                             ("evilduckduckgo.com", False),
+                             ("duckduckgo.com.evil.test", False),
+                             ("duckduckgo.com@evil.test", False)]:
+            with self.subTest(host=host):
+                href = f"https://{host}/l/?uddg=https%3A%2F%2Fexample.com%2Farticle"
+                html = (f'<a class="result__a" href="{href}">Title</a>'
+                        '<div class="result__snippet">Snippet</div>')
+                result = telegram_agent_worker.extract_search_results(html, 1)
+                self.assertEqual(result[0]["url"],
+                                 "https://example.com/article" if unwrap else href)
+
     def test_parse_allowed_roots_defaults_to_project_root(self) -> None:
         roots = telegram_agent_worker.parse_allowed_roots({})
         self.assertEqual(roots, [telegram_agent_worker.BASE_DIR.resolve()])

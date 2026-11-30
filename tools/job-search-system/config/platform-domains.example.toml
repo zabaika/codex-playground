@@ -1,0 +1,17 @@
+# Copy to platform-domains.local.toml for local overrides.
+# Use this example when the local file is absent. Invalid local config raises an error.
+# List the domains for each platform, including single-domain entries.
+# Hostnames only: no scheme, port, path or wildcard. New platforms require code changes.
+# Loaded once at startup; restart the JSS process after changes.
+
+# Vacancy adapters use the first domain as the canonical host; LinkedIn adds www. if absent.
+
+[platform_domains]
+linkedin = ["linkedin.com"] # /in/ profiles and vacancies; subdomains allowed.
+hh_ru = ["hh.ru"] # HeadHunter vacancy sources; subdomains allowed.
+github = ["github.com"] # candidate profiles with projects; exact domains only.
+gitlab = ["gitlab.com"] # candidate profiles with projects; exact domains only.
+habr = ["habr.com"] # /ru/users/ and /en/users/ author profiles; subdomains allowed.
+medium = ["medium.com"] # candidate profiles and publications; subdomains allowed.
+aboutme = ["about.me"] # candidate personal pages; subdomains allowed.
+telegram = ["t.me", "telegram.me"] # profile links; exact domains only.

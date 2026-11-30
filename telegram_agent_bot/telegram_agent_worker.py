@@ -35,6 +35,7 @@ from telegram_shared.openai_usage import extract_usage as shared_extract_usage
 from telegram_shared.openai_usage import hash_cache_key as shared_hash_cache_key
 from telegram_shared.openai_usage import insert_openai_usage
 from common import sqlite as common_sqlite
+from common.urls import url_matches_domain
 from telegram_shared.openai_usage import AI_USAGE_SCHEMA_SQL, require_ai_usage_schema
 from telegram_shared.openai_usage import short_hash as shared_short_hash
 
@@ -50,6 +51,7 @@ DB_FILE = DATA_DIR / "telegram_agent.sqlite3"
 DEFAULT_AGENT_MODEL = "gpt-5.4-mini"
 DEFAULT_MAX_TOOL_ROUNDS = 8
 DEFAULT_WEB_SEARCH_LIMIT = 5
+WEB_SEARCH_DOMAIN = "duckduckgo.com"
 DEFAULT_FETCH_CHAR_LIMIT = 12000
 DEFAULT_MAX_LOCAL_MATCHES = 50
 DEFAULT_MAX_FILE_LINES = 400
@@ -493,7 +495,7 @@ def extract_search_results(html: str, limit: int) -> list[dict[str, str]]:
         title = re.sub(r"\s+", " ", unescape(re.sub(r"<.*?>", "", match.group("title")))).strip()
         snippet = re.sub(r"\s+", " ", unescape(re.sub(r"<.*?>", "", match.group("snippet")))).strip()
         parsed_href = parse.urlparse(href)
-        if parsed_href.netloc.endswith("duckduckgo.com") and "uddg=" in parsed_href.query:
+        if url_matches_domain(href, WEB_SEARCH_DOMAIN, allow_subdomains=True) and "uddg=" in parsed_href.query:
             href = parse.parse_qs(parsed_href.query).get("uddg", [href])[0]
         if href and title:
             results.append({"title": title, "url": href, "snippet": snippet})
@@ -503,7 +505,7 @@ def extract_search_results(html: str, limit: int) -> list[dict[str, str]]:
 
 
 def web_search(query: str, limit: int, *, timeout_seconds: int = DEFAULT_WEB_SEARCH_TIMEOUT_SECONDS) -> dict[str, Any]:
-    url = "https://html.duckduckgo.com/html/?" + parse.urlencode({"q": query})
+    url = f"https://html.{WEB_SEARCH_DOMAIN}/html/?" + parse.urlencode({"q": query})
     req = request.Request(url, headers={"User-Agent": "telegram-agent-bot/1.0"})
     try:
         # Fixed DuckDuckGo HTTPS endpoint built in code.

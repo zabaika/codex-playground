@@ -8,9 +8,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from job_search.application.commands.vacancy import VacancyImportItem
-
-
-LINKEDIN_JOB_URL_RE = re.compile(r"https?://(?:www\.)?linkedin\.com/jobs/view/(?P<job_id>\d+)[^\s)]*", re.IGNORECASE)
+from job_search.application.services import platform_domains
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +18,20 @@ class LinkedInVacancyExtraction:
 
 
 class LinkedInVacancyAdapter:
+    def __init__(self) -> None:
+        prefix = platform_domains.platform_url_prefix("linkedin")
+        self.job_url_re = re.compile(
+            prefix + r"jobs/view/(?P<job_id>\d+)[^\s)]*", re.IGNORECASE
+        )
+        self.job_boundary_re = re.compile(
+            r"(?=" + prefix + r"jobs/view/\d+)", re.IGNORECASE
+        )
+        self.markdown_job_re = re.compile(
+            r"\[(?P<label>[^\[\]]+?)\]\((?P<url>" + prefix
+            + r"(?:comm/)?jobs/view/(?P<job_id>\d+)[^)]*)\)",
+            re.IGNORECASE | re.DOTALL,
+        )
+
     def extract_from_text(self, content: str, *, source_origin: str) -> LinkedInVacancyExtraction:
         csv_extraction = self._extract_from_csv_like_rows(content, source_origin=source_origin)
         if csv_extraction.items:
@@ -42,7 +54,7 @@ class LinkedInVacancyAdapter:
         warnings: list[str] = []
 
         for index, block in enumerate(blocks, start=1):
-            url_match = LINKEDIN_JOB_URL_RE.search(block)
+            url_match = self.job_url_re.search(block)
             if not url_match:
                 continue
 
@@ -123,11 +135,7 @@ class LinkedInVacancyAdapter:
 
     def _iter_markdown_job_links(self, content: str) -> list[tuple[str, str, str, int, int]]:
         matches: list[tuple[str, str, str, int, int]] = []
-        pattern = re.compile(
-            r"\[(?P<label>[^\[\]]+?)\]\((?P<url>https?://(?:www\.)?linkedin\.com/(?:comm/)?jobs/view/(?P<job_id>\d+)[^)]*)\)",
-            re.IGNORECASE | re.DOTALL,
-        )
-        for match in pattern.finditer(content):
+        for match in self.markdown_job_re.finditer(content):
             matches.append(
                 (
                     self._clean_markdown_label(match.group("label")),
@@ -146,7 +154,7 @@ class LinkedInVacancyAdapter:
             if not line:
                 continue
             line = re.sub(r"^-\s*", "", line).strip()
-            if not line or line.startswith("![") or LINKEDIN_JOB_URL_RE.search(line):
+            if not line or line.startswith("![") or self.job_url_re.search(line):
                 continue
             if line in {"Viewed", "Promoted", "Easy Apply"}:
                 continue
@@ -164,7 +172,7 @@ class LinkedInVacancyAdapter:
         return cleaned.strip("` \n\t")
 
     def _extract_manual_page(self, content: str, *, source_origin: str) -> LinkedInVacancyExtraction:
-        url_match = LINKEDIN_JOB_URL_RE.search(content)
+        url_match = self.job_url_re.search(content)
         lines = self._content_lines(content)
         if not any(line.lower() == "about the job" for line in content.splitlines()):
             return LinkedInVacancyExtraction()
@@ -198,8 +206,8 @@ class LinkedInVacancyAdapter:
     def _split_blocks(self, content: str) -> list[str]:
         normalized = content.replace("\r\n", "\n").replace("\r", "\n")
         blocks = [block.strip() for block in re.split(r"\n\s*\n", normalized) if block.strip()]
-        if len(blocks) == 1 and len(LINKEDIN_JOB_URL_RE.findall(normalized)) > 1:
-            parts = re.split(r"(?=https?://(?:www\.)?linkedin\.com/jobs/view/\d+)", normalized, flags=re.IGNORECASE)
+        if len(blocks) == 1 and len(self.job_url_re.findall(normalized)) > 1:
+            parts = self.job_boundary_re.split(normalized)
             return [part.strip() for part in parts if part.strip()]
         return blocks
 
@@ -218,7 +226,7 @@ class LinkedInVacancyAdapter:
         result: list[str] = []
         for line in block.splitlines():
             value = line.strip()
-            if not value or LINKEDIN_JOB_URL_RE.search(value):
+            if not value or self.job_url_re.search(value):
                 continue
             result.append(value)
         return result
@@ -401,17 +409,20 @@ class LinkedInVacancyAdapter:
 
     def _normalize_linkedin_job_url(self, value: str) -> str:
         parts = urlsplit(value.strip().rstrip(".,;)"))
+        host = platform_domains.PLATFORM_DOMAINS["linkedin"][0]
+        if not host.startswith("www."):
+            host = "www." + host
         path = parts.path.rstrip("/") or "/"
         if path.startswith("/comm/jobs/view/"):
             path = path.removeprefix("/comm")
         if re.fullmatch(r"/jobs/view/\d+", path):
-            return urlunsplit(("https", "www.linkedin.com", path, "", ""))
+            return urlunsplit(("https", host, path, "", ""))
         query = [
             (key, val)
             for key, val in parse_qsl(parts.query, keep_blank_values=True)
             if not key.lower().startswith("utm_") and key.lower() not in {"trackingid", "trk"}
         ]
-        return urlunsplit(("https", "www.linkedin.com", path, urlencode(query), ""))
+        return urlunsplit(("https", host, path, urlencode(query), ""))
 
     def _extract_from_csv_like_rows(self, content: str, *, source_origin: str) -> LinkedInVacancyExtraction:
         sample = content.lstrip()
@@ -440,7 +451,7 @@ class LinkedInVacancyAdapter:
             company_name = str(row.get(company_key) or "").strip()
             location_text = str(row.get(location_key) or "").strip() if location_key else ""
             raw_url = str(row.get(url_key) or "").strip()
-            url_match = LINKEDIN_JOB_URL_RE.search(raw_url)
+            url_match = self.job_url_re.search(raw_url)
             if not title or not company_name or not url_match:
                 warnings.append(f"csv_row_{index}: CSV-like LinkedIn row requires title, company and LinkedIn job URL")
                 continue

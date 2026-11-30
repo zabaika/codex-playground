@@ -5,10 +5,7 @@ import re
 from urllib.parse import urlsplit, urlunsplit
 
 from job_search.application.commands.vacancy import VacancyImportItem
-
-
-HH_VACANCY_URL_RE = re.compile(r"https?://(?:www\.)?hh\.ru/vacancy/(?P<vacancy_id>\d+)[^\s)]*", re.IGNORECASE)
-HH_EMPLOYER_URL_RE = re.compile(r"https?://(?:www\.)?hh\.ru/employer/\d+[^\s)]*", re.IGNORECASE)
+from job_search.application.services import platform_domains
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +16,24 @@ class HhRuVacancyExtraction:
 
 class HhRuVacancyAdapter:
     """Extract user-provided hh.ru vacancy/search-result text without browser automation."""
+
+    def __init__(self) -> None:
+        prefix = platform_domains.platform_url_prefix("hh_ru")
+        self.vacancy_url_re = re.compile(
+            prefix + r"vacancy/(?P<vacancy_id>\d+)[^\s)]*", re.IGNORECASE
+        )
+        self.employer_url_re = re.compile(
+            prefix + r"employer/\d+[^\s)]*", re.IGNORECASE
+        )
+        self.markdown_vacancy_re = re.compile(
+            r"(?<!!)\[(?P<title>[^\[\]]+?)\]\((?P<url>" + prefix
+            + r"vacancy/(?P<vacancy_id>\d+)[^)]*)\)",
+            re.IGNORECASE | re.DOTALL,
+        )
+        self.markdown_employer_re = re.compile(
+            r"\[(?P<label>[^\[\]]+?)\]\((?P<url>" + prefix
+            + r"employer/\d+)[^)]*\)", re.IGNORECASE,
+        )
 
     def extract_from_text(self, content: str, *, source_origin: str) -> HhRuVacancyExtraction:
         vacancy_page_extraction = self._extract_vacancy_page(content, source_origin=source_origin)
@@ -60,7 +75,7 @@ class HhRuVacancyAdapter:
         lines = self._content_lines(content)
         if len(lines) < 3:
             return HhRuVacancyExtraction()
-        url_match = HH_VACANCY_URL_RE.fullmatch(lines[0])
+        url_match = self.vacancy_url_re.fullmatch(lines[0])
         if not url_match:
             return HhRuVacancyExtraction()
         title = self._clean_markdown_text(lines[1])
@@ -174,12 +189,8 @@ class HhRuVacancyAdapter:
         return "", ""
 
     def _iter_vacancy_links(self, content: str) -> list[tuple[str, str, str, int, int]]:
-        pattern = re.compile(
-            r"(?<!!)\[(?P<title>[^\[\]]+?)\]\((?P<url>https?://(?:www\.)?hh\.ru/vacancy/(?P<vacancy_id>\d+)[^)]*)\)",
-            re.IGNORECASE | re.DOTALL,
-        )
         links: list[tuple[str, str, str, int, int]] = []
-        for match in pattern.finditer(content):
+        for match in self.markdown_vacancy_re.finditer(content):
             links.append(
                 (
                     self._clean_markdown_text(match.group("title")),
@@ -196,7 +207,7 @@ class HhRuVacancyAdapter:
         company_name = ""
         employer_index = None
         for index, line in enumerate(lines):
-            match = re.search(r"\[(?P<label>[^\[\]]+?)\]\((?P<url>https?://(?:www\.)?hh\.ru/employer/\d+)[^)]*\)", line)
+            match = self.markdown_employer_re.search(line)
             if match:
                 company_name = self._clean_markdown_text(match.group("label"))
                 employer_index = index
@@ -230,7 +241,7 @@ class HhRuVacancyAdapter:
         location_parts: list[str] = []
         for line in lines[start_index:]:
             clean = self._clean_markdown_text(line)
-            if not clean or HH_EMPLOYER_URL_RE.search(clean):
+            if not clean or self.employer_url_re.search(clean):
                 continue
             if self._is_service_line(clean) or self._is_salary_line(clean) or clean.casefold().startswith("опыт "):
                 continue
@@ -338,6 +349,6 @@ class HhRuVacancyAdapter:
 
     def _normalize_hh_url(self, value: str) -> str:
         parts = urlsplit(value.strip().rstrip(".,;)"))
-        match = HH_VACANCY_URL_RE.search(value)
+        match = self.vacancy_url_re.search(value)
         path = f"/vacancy/{match.group('vacancy_id')}" if match else (parts.path.rstrip("/") or "/")
-        return urlunsplit(("https", "hh.ru", path, "", ""))
+        return urlunsplit(("https", platform_domains.PLATFORM_DOMAINS["hh_ru"][0], path, "", ""))

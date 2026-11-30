@@ -7,6 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from job_search.application.dto.candidate_profile_draft import CandidateProfileDraftDTO
 from job_search.application.services.evidence_normalization import dedupe_evidence_map
+from job_search.application.services.platform_domains import platform_matches_url
 from job_search.domain.enums import FieldStatus
 
 
@@ -582,21 +583,28 @@ class CandidateExtractionService:
 
     def _profile_platform(self, profile_url: str) -> str | None:
         parts = urlsplit(profile_url)
-        host = parts.netloc.lower()
         path = parts.path.strip("/")
-        if host.endswith("linkedin.com"):
+        if platform_matches_url(
+            profile_url, "linkedin", allow_subdomains=True
+        ):
             return "linkedin" if path.startswith("in/") else None
-        if host == "github.com" and path and "/" not in path:
+        if (platform_matches_url(profile_url, "github")
+                and path and "/" not in path):
             return "github"
-        if host == "gitlab.com" and path and "/" not in path:
+        if (platform_matches_url(profile_url, "gitlab")
+                and path and "/" not in path):
             return "gitlab"
-        if host in {"t.me", "telegram.me"} and path and "/" not in path:
+        if (platform_matches_url(profile_url, "telegram")
+                and path and "/" not in path):
             return "telegram"
-        if host.endswith("habr.com") and path.startswith(("ru/users/", "en/users/")):
+        if (platform_matches_url(profile_url, "habr", allow_subdomains=True)
+                and path.startswith(("ru/users/", "en/users/"))):
             return "habr"
-        if host.endswith("medium.com") and path:
+        if (platform_matches_url(profile_url, "medium", allow_subdomains=True)
+                and path):
             return "medium"
-        if host.endswith("about.me") and path:
+        if (platform_matches_url(profile_url, "aboutme", allow_subdomains=True)
+                and path):
             return "aboutme"
         if path and path != "/":
             return "other"
