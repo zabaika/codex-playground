@@ -57,6 +57,7 @@ class VideoTranscribeInstallContractTests(unittest.TestCase):
                 "third_party/bgutil-provider/package.json",
                 "third_party/bgutil-provider/package-lock.json",
                 "third_party/bgutil-provider/deno.lock",
+                "third_party/bgutil-provider/deno.json",
             ],
         )
 

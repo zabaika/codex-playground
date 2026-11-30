@@ -4,11 +4,11 @@ format_version = 1
 [vendor.bgutil_plugin]
 kind = "vendored-upstream-subtree"
 source_repo = "Brainicism/bgutil-ytdlp-pot-provider"
-source_ref = "1.3.1"
-source_commit = "7608dd51ee813b48cf9a6d68c6e42cb197ce10e0"
+source_ref = "2.0.2"
+source_commit = "26475e9d3665b972c4aeb83b4dbaafcf64b88438"
 upstream_subpath = "plugin/yt_dlp_plugins/extractor"
-archive = "video-transcribe-skill/bgutil-plugin-1.3.1.tar.gz"
-sha256 = "f8ebe3e4a88a7a216cfc3ab5a04f4d42a4382ca04e59b478bc7e740d894d7d15"
+archive = "video-transcribe-skill/bgutil-plugin-2.0.2.tar.gz"
+sha256 = "172d5d4c5c0e811aaea6784e20aef04a3760f3ea6106095acc573f0508684503"
 install_subdir = "vendor/bgutil-plugin"
 audit_doc = "THIRD_PARTY_AUDIT.md"
 local_modifications = false
@@ -19,18 +19,19 @@ metadata_files = [
 [vendor.bgutil_provider]
 kind = "vendored-upstream-subtree"
 source_repo = "Brainicism/bgutil-ytdlp-pot-provider"
-source_ref = "1.3.1"
-source_commit = "7608dd51ee813b48cf9a6d68c6e42cb197ce10e0"
+source_ref = "2.0.2"
+source_commit = "26475e9d3665b972c4aeb83b4dbaafcf64b88438"
 upstream_subpath = "server"
-archive = "video-transcribe-skill/bgutil-provider-1.3.1.tar.gz"
-sha256 = "0ebbf897ddb54f84acb3c1d211451f3099a01f3d51a6e85dfefe3c38f7196c47"
+archive = "video-transcribe-skill/bgutil-provider-2.0.2-local1.tar.gz"
+sha256 = "34d4da983431b8f07fc09157036bcd5f6ffa7c4a56751948107a181a01fe635c"
 install_subdir = "vendor/bgutil-provider"
 audit_doc = "THIRD_PARTY_AUDIT.md"
-local_modifications = false
+local_modifications = true
 metadata_files = [
   "third_party/bgutil-provider/package.json",
   "third_party/bgutil-provider/package-lock.json",
   "third_party/bgutil-provider/deno.lock",
+  "third_party/bgutil-provider/deno.json",
 ]
 
 [vendor.youtube_transcript_api_wheels]

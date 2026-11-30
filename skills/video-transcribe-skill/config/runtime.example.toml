@@ -64,7 +64,8 @@ browser = "chrome"
 # Uses the audited bgutil provider assets bundled inside this skill.
 kind = "bgutil"
 disable_innertube = true
-plugin_dir = "~/.codex/skills/video-transcribe-skill/vendor/bgutil-plugin"
+# Search root containing plugin bundles with yt_dlp_plugins/ inside.
+plugin_dir = "~/.codex/skills/video-transcribe-skill/vendor"
 
 # provider-script mode:
 script_path = "~/.codex/skills/video-transcribe-skill/vendor/bgutil-provider/server/src/generate_once.ts"

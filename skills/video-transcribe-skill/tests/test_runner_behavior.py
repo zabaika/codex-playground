@@ -3,10 +3,12 @@ from __future__ import annotations
 import importlib.util
 import types
 import subprocess
+import os
 import tempfile
 import sys
 from pathlib import Path
 import unittest
+import tomllib
 from unittest import mock
 
 
@@ -28,6 +30,32 @@ RUNNER = load_module(RUNNER_PATH, "video_transcribe_runner")
 
 
 class VideoTranscribeRunnerBehaviorTests(unittest.TestCase):
+    def test_configured_plugin_search_root_loads_a_real_extractor(self):
+        example = tomllib.loads((RUNNER_PATH.parents[1] / "config/runtime.example.toml").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            package = home / ".codex/skills/video-transcribe-skill/vendor/bgutil-plugin/yt_dlp_plugins/extractor"
+            package.mkdir(parents=True)
+            (package / "plugin_probe.py").write_text(
+                "from yt_dlp.extractor.common import InfoExtractor\n"
+                "class PluginProbeIE(InfoExtractor):\n"
+                "    _VALID_URL = r'pluginprobe:(?P<id>[a-z]+)'\n"
+                "    def _real_extract(self, url):\n"
+                "        return {'id': self._match_id(url), 'title': 'Probe',\n"
+                "                'url': 'https://example.invalid/probe.mp4', 'ext': 'mp4'}\n"
+            )
+            for config in ({"auth": {"mode": "provider-script"}}, example):
+                with self.subTest(config=config), mock.patch.dict(os.environ, {"HOME": str(home)}):
+                    args, env_updates = RUNNER.build_auth_args(config, platform="youtube")
+                    result = subprocess.run(
+                        ["yt-dlp", "--ignore-config", "--skip-download", "--simulate",
+                         "--print", "id", *args, "pluginprobe:loaded"],
+                        capture_output=True, text=True, timeout=15,
+                        env={**os.environ, **env_updates},
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "loaded")
+
     def test_linkedin_urls_and_single_lesson_boundary(self):
         for url in ["https://www.linkedin.com/events/demo7473150458098835457/",
                     "https://linkedin.com/events/7473150458098835457/comments/",
