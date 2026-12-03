@@ -856,6 +856,32 @@ Commit message rules:
 - prefer commit messages that name the actual behavior, subsystem, or contract being changed
 - avoid generic subjects such as `fix`, `cleanup`, `updates`, `refine`, `misc`, or similarly low-information summaries
 
+### Commit and Push Discipline
+
+- commit a coherent, verified unit of work, not automatically after every edit,
+  test result or plan status update; small commits are appropriate when they carry
+  an independently useful change or recovery checkpoint
+- update the canonical plan and relevant operational docs as work progresses,
+  but normally include those changes with the code or milestone they describe;
+  accumulate minor evidence/status-only edits until a useful checkpoint rather
+  than creating a commit for every observation
+- allow independent documentation-only commits when needed for a review,
+  handoff, audit trail, incident record or durable recovery; do not postpone
+  critical corrections or lose verified progress merely to reduce commit count
+- distinguish local commits, pushes and releases: a local commit saves history,
+  while a push can trigger CI, deployment or other external effects; inspect the
+  target branch's workflow and budget before pushing
+- before merging, review the history and squash temporary fixups that form one
+  logical change; retain separate commits for independently meaningful,
+  verified changes; do not rewrite shared or published history without agreement
+  and a safe coordination procedure
+- treat pushes to deployment-triggering branches as intentional release actions;
+  keep deployment eligibility and change-based CI filtering in the owning
+  workflow, without bypassing mandatory security or verification gates
+- these guidelines do not override existing test, approval, documentation,
+  recovery or emergency-fix obligations, and impose no arbitrary commit-count
+  or time-based limit
+
 ## 16. Operational Checklist
 
 When creating a new local program, skill, automation, or service, verify:
