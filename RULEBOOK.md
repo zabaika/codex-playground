@@ -265,7 +265,7 @@ Use the architecture rules in this order:
 
 ### Modularity and Refactoring Decisions
 
-- for new or changed code, apply the relevant [CODE_CONVENTIONS.md](./CODE_CONVENTIONS.md) guidance and project-specific contracts; keep coding details and numeric review signals in that document rather than duplicating them here
+- for new or changed code, apply the applicable language-specific code conventions and project contracts; keep language-specific coding details and numeric review signals in their canonical convention documents rather than duplicating them here
 - before extending a file that reaches a convention's review signal, or adding an independent responsibility at any size, assess whether the new logic belongs with its current owner
 - when that review is triggered, briefly propose the useful options: keep the code together with a reason, simplify it within the file, or extract a cohesive module; state the expected maintenance benefit and any added coupling or compatibility cost
 - refactor only when it improves understanding, modification or verification; file length alone does not justify extraction, new layers, interfaces or wrappers; preserve cohesive transaction and state ownership and avoid introducing cyclic dependencies or duplicated policy
