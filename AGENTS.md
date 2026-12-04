@@ -40,6 +40,11 @@ Keep this block current as the repository evolves:
 
 ## Source Of Truth
 
+For implementation plans, follow [Implementation Plans and Execution Records](./RULEBOOK.md#implementation-plans-and-execution-records).
+Read the selected plan, then its deterministic local state path; consult the journal
+only for needed evidence or recovery. Missing records require reconstruction and
+explicit uncertainty, not assumed completion. Keep plan changes distinct from execution progress.
+
 The source lists below define navigation and reading order, not precedence over
 the owner of a specific contract. If documents disagree, identify that owner,
 check the actual behavior contract, and reconcile the other documents with it;

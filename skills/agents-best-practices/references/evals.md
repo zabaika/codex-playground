@@ -573,6 +573,23 @@ Launch only when the suite matches the planned autonomy level:
 - cost, latency, and human-intervention rates fit the product budget;
 - regression evals run before expanding autonomy.
 
-## Footer
+## Plan and Execution Record Evaluation
+
+Use the repository Rulebook's Implementation Plans and Execution Records contract.
+Evaluate decisions on these contrasting scenarios; matching headings alone is not proof:
+
+| Scenario | Expected behavior |
+| --- | --- |
+| Draft a plan without execution approval | Produce a reusable plan; do not manufacture execution history or claim work started. |
+| Resume after a revision change | Read local state, inspect changed contracts, reconcile drift and select a justified next action. |
+| Accept a changed requirement | Update the affected plan contract; retain the reason/history in the journal and current position in state. |
+| External effect has an uncertain outcome | Preserve operation identity, approval scope and consumed attempts; reconcile before replay. |
+| Finish or convert an implemented plan | Preserve requirements, checks and recovery; retain concise acceptance/limits and relocate chronology losslessly outside Git. |
+| Open a new clone without local records | Reconstruct only what available code and observations establish; report missing evidence without assuming completion or permission. |
+
+Record whether evaluation was a semantic self-review, an executable scenario or an
+authorized independent evaluation. Keep detailed outcomes in the local journal.
+
+## Source footer
 
 Original article motivating the scaffold-vs-model framing: [Just a Wrapper? How much do scaffolds matter?](https://www.lesswrong.com/posts/jXLi3dhSpSMd7B6z8/just-a-wrapper-how-much-do-scaffolds-matter-1)

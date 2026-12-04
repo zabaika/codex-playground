@@ -231,6 +231,7 @@ For each tool:
 - [ ] Approval tied to exact plan version.
 - [ ] Execution records progress/checkpoints after approval; a todo scaffold is optional.
 - [ ] Execution-time progress tracking is distinct from permission-gated planning; status updates do not change approval scope or substitute for completion evidence.
+- [ ] Plans remain self-contained; local state/journals follow the Rulebook contract, stay outside Git and preserve resume context, approvals and uncertain effects. Completed plans contain concise acceptance, not chronology.
 
 ## Goal checklist
 

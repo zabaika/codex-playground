@@ -186,7 +186,7 @@ Keep documentation split by responsibility:
 - after inspecting the necessary contracts, implement the nearest small, testable behavior through RED -> GREEN -> REFACTOR before moving to the next behavior; do not postpone feedback to design every remaining substep in detail; coordinated schema, transaction, or public-interface changes still require defining their shared contract first, and shorter cycles must preserve all requirements and acceptance criteria
 - keep shared contracts, defaults, and repeated execution rules under one canonical owner; include critical step-specific conditions directly, reference shared details, and map every mandatory requirement to an implementation step and a verification check
 - when several components must compose, plan an early observable end-to-end slice using bounded fixtures where appropriate, then extend it; distinguish fixture integration from working external integrations
-- after each completed step or interruption, record verified progress, decisions, remaining work, and the exact next action so execution can resume without relying on chat memory
+- after each completed step or interruption, update execution state and history under [Implementation Plans and Execution Records](#implementation-plans-and-execution-records); update the plan itself when requirements or accepted decisions change
 - do not stop at `implemented`; verify mandatory success criteria or record an honest stop under the bounded improvement policy below, with unmet criteria and blockers explicit
 - prefer strong, local success criteria over broad phrases like `make it work`, because weak criteria force repeated clarification and invite silent drift
 - before asserting a pipeline-wide property, inspect the relevant path from producer through transformations to consumers; a property of one component does not establish the same property for the whole workflow
@@ -806,7 +806,19 @@ Choose verification by the meaning and impact of the change, not its file extens
 
 ## 14. Documentation Rules
 
-Before adding or relocating engineering documentation, name the operator action or recurring agent decision it supports. Use its existing canonical owner and update or merge the explanation there. Internal changes do not require new README or AGENTS text while their documented contracts remain accurate. Apply the same admission check to relocated text; keep experiment history and execution progress in the current plan or logs rather than moving them into permanent guidance.
+Before adding or relocating engineering documentation, name the operator action or recurring agent decision it supports. Use its existing canonical owner and update or merge the explanation there. Internal changes do not require new README or AGENTS text while their documented contracts remain accurate. Keep execution history in local execution records, following the contract below; operational guidance owns the implemented system.
+
+### Implementation Plans and Execution Records
+
+- Implementation plans own goals, scope, accepted decisions, dependencies, executable steps, recovery and acceptance criteria. Update affected requirements in place when decisions change. Keep plans self-contained for reuse without local execution records.
+- Execution records belong under the project's Git-ignored `data/implementation/<plan-file-stem>/`: `state.md` owns the current execution position; `journal.md` owns chronological history. A project may define another deterministic mapping in AGENTS.md. Do not create a separate active index or evidence directory by default.
+- Create execution records when resumable execution begins, or when migrating existing history; drafting a plan alone does not require them. Small self-contained tasks do not require a separate plan or journal.
+- State records the plan path and relevant revision, current step, last verified result, unmet checks, blockers, approvals and their scope, consumed attempt budgets, uncertain external operations and identifiers, and the exact next action. Update it after material progress and before interruption. Read it on resume, compare it with current code/configuration and reconcile drift before dependent actions.
+- Journal entries record intent, action, result and conclusion, including failures, denials, cancellation and uncertain outcomes. Keep necessary evidence excerpts and references there, without secret values. Record consequential external intent/identity before execution and reconcile uncertain effects before replay.
+- Requirements belong in the plan; current execution facts belong in state; past attempts belong in the journal; supported operations belong in operational docs. Do not maintain parallel current-status lists or use chat history as the only resume context.
+- Commit plans and operational contracts. Do not commit implementation state or journals unless explicitly requested by the user. Local records are durable working data, not scratch; do not delete them during routine cleanup. Document ownership, access, backup/transfer responsibility and retention in the project's storage owner.
+- A new clone does not contain ignored records. If records are missing or stale, reconstruct required state through code and applicable observations, recording unavailable evidence honestly. Never infer completion or permission from missing history. Transfer local records separately when continuity across machines is required.
+- Completed plans retain the final accepted solution and a concise acceptance summary with unverified requirements and approved limitations. Remove execution chronology, transient identifiers and obsolete intermediate decisions; preserve practical requirements, examples, checks and recovery instructions. During conversion, preserve and verify the original history locally before removing it from the plan. Git history need not be rewritten.
 
 README must explicitly document:
 
@@ -861,10 +873,9 @@ Commit message rules:
 - commit a coherent, verified unit of work, not automatically after every edit,
   test result or plan status update; small commits are appropriate when they carry
   an independently useful change or recovery checkpoint
-- update the canonical plan and relevant operational docs as work progresses,
-  but normally include those changes with the code or milestone they describe;
-  accumulate minor evidence/status-only edits until a useful checkpoint rather
-  than creating a commit for every observation
+- commit accepted requirement/decision changes in the plan and relevant operational
+  docs with their coherent change; keep transient progress and detailed evidence
+  in ignored execution records under section 14, not in status-only commits
 - allow independent documentation-only commits when needed for a review,
   handoff, audit trail, incident record or durable recovery; do not postpone
   critical corrections or lose verified progress merely to reduce commit count

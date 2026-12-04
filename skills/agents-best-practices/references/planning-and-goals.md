@@ -116,10 +116,10 @@ Select this scaffold for measured execution needs, not as a mandatory elaborate 
 After approval:
 
 1. Reattach the approved plan.
-2. If progress tracking is enabled, create or resume its current todo state.
+2. Read or initialize its local execution state under the repository Rulebook's Implementation Plans and Execution Records contract. Reconcile source drift or missing records before dependent actions.
 3. Execute one bounded step at a time.
 4. Validate after each meaningful change.
-5. Record progress.
+5. Update state and journal; update the plan only for accepted requirement or decision changes.
 6. Pause if risk increases or assumptions fail.
 
 ## Workflow orchestration

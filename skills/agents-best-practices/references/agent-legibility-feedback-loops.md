@@ -47,8 +47,9 @@ agent-instructions.md          # short map and rules
 architecture.md                # domain model and major boundaries
 policies/                      # authority, compliance, escalation, safety
 runbooks/                      # operational procedures
-plans/active/                  # current plans and execution logs
-plans/completed/               # completed plans and decisions
+plans/active/                  # current implementation requirements and steps
+plans/completed/               # reusable final plans and acceptance summaries
+data/implementation/<plan>/    # Git-ignored state.md and journal.md
 references/                    # external or generated reference material
 generated/                     # generated schemas, API inventories, catalogues
 quality/                       # scorecards, known gaps, audit status
@@ -69,7 +70,7 @@ known_staleness_risks
 
 For late-bound environments, keep capability inventories explicit about origin, environment and catalogue version, descriptor digest, validation evidence, binding status, and expiry. Use [environment-adaptive tools](environment-adaptive-tools.md) for the lifecycle; this file owns only making those artifacts discoverable and fresh.
 
-Version plans, decisions, quality reports, and generated references where possible. A durable local artifact is easier for an agent to discover and reuse than a prior chat discussion.
+Version plans, decisions, quality reports, and generated references where appropriate. Implementation journals and resume state follow the repository Rulebook's Implementation Plans and Execution Records contract and stay outside Git unless explicitly requested. A durable local artifact is easier for an agent to discover and reuse than a prior chat discussion.
 
 ## Agent-legible environment
 

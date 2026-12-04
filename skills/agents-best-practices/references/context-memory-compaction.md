@@ -164,6 +164,11 @@ Avoid placing timestamps, request IDs, fresh search results, or other per-reques
 
 Auto-compaction is operational handoff, not conversational summarization.
 
+For implementation work, preserve the selected plan path and local state/journal paths,
+the relevant revision, approvals and uncertain external operations. Refresh the local
+state before handoff; the compacted conversation is not a parallel execution journal.
+Use the repository Rulebook's Implementation Plans and Execution Records contract.
+
 A compactor must preserve:
 
 ```text
