@@ -153,5 +153,6 @@ If README, code, and tests disagree, update them together rather than fixing onl
 
 - **Think Before Coding.** Do not assume silently. State assumptions, surface ambiguity, and ask when the task is unclear.
 - **Simplicity First.** Write the minimum code that solves the requested problem. Do not add speculative flexibility, abstractions, or side features.
+- Before proposing a custom installer, deployment wrapper or infrastructure component, apply [Prefer Established Solutions](./RULEBOOK.md#prefer-established-solutions).
 - **Surgical Changes.** Touch only code that directly serves the request. Do not refactor, reformat, or clean adjacent code unless your own change made it necessary.
 - **Goal-Driven Execution.** Turn the task into verifiable success criteria, state a short plan for multi-step work, and verify the result before finishing.

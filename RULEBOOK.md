@@ -145,6 +145,16 @@ Keep documentation split by responsibility:
 - if the implementation is materially longer or more layered than necessary, rewrite it smaller before calling it done
 - use the senior-engineer test: if a strong reviewer would call the solution overcomplicated, simplify it
 
+#### Prefer Established Solutions
+
+- before designing a custom mechanism, check existing project capabilities, native platform tools, and maintained solutions for the required behavior
+- prefer the suitable option with the lowest operational and maintenance burden; assess required behavior, security, compatibility, cost, reliability, updates and recovery rather than code size alone
+- for service installation and lifecycle management, prefer supported package managers, service managers and declarative configuration over custom installers, manually managed binaries or duplicate lifecycle logic
+- write a custom implementation only when no suitable solution exists or a checked alternative materially fails a concrete requirement; name the alternative, the specific gap and the minimum custom behavior needed in the existing plan or review, without requiring a separate report
+- when only integration is missing, add a thin adapter around the established mechanism and leave supported installation, updates and lifecycle operations with that mechanism
+- keep discovery proportional to the task: an obvious native option needs an applicability check, not an exhaustive market survey; when external capability or support claims affect the choice, verify them against current authoritative documentation
+- explicit user choices and existing approval, verification and recovery boundaries still apply; choosing an established solution does not authorize installation, migration, paid services or changes outside the task
+
 #### 3. Surgical Changes
 
 **Touch only what you must. Clean up only your own mess.**
@@ -687,7 +697,8 @@ Deployment shape:
 
 Lifecycle operations:
 
-- provide one canonical install or redeploy script that syncs code, syncs effective local config when needed, regenerates runner scripts and rendered launcher artifacts, and reloads or bootstraps the launcher
+- define one supported installation and deployment path under [Prefer Established Solutions](#prefer-established-solutions); use native commands or declarative configuration, adding a project script only for required coordination they do not provide
+- for copied project runtimes that require a deployment script, keep one canonical script that syncs code and effective local config when needed, regenerates runner scripts and rendered launcher artifacts, and reloads or bootstraps the launcher
 - keep restart as a narrower operation than redeploy:
   - restart may reload an already installed plist or process
   - restart must not be assumed to sync fresh code, fresh config, or regenerated launcher artifacts unless it explicitly does so
@@ -905,7 +916,7 @@ When creating a new local program, skill, automation, or service, verify:
 3. operator-facing replies or outputs are sanitized
 4. SQL is parameterized
 5. runtime data stays in project-local `data/`
-6. install, redeploy, restart, or rerun scripts exist when the runtime model needs them
+6. the runtime has a documented installation, redeploy, restart or rerun path as applicable, using native mechanisms before justified project scripts
 7. README explains real startup and runtime behavior
 8. tests cover parser, config, security, and export behavior
 9. explicit command args override config defaults
