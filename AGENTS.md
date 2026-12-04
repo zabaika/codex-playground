@@ -156,3 +156,4 @@ If README, code, and tests disagree, update them together rather than fixing onl
 - Before proposing a custom installer, deployment wrapper or infrastructure component, apply [Prefer Established Solutions](./RULEBOOK.md#prefer-established-solutions).
 - **Surgical Changes.** Touch only code that directly serves the request. Do not refactor, reformat, or clean adjacent code unless your own change made it necessary.
 - **Goal-Driven Execution.** Turn the task into verifiable success criteria, state a short plan for multi-step work, and verify the result before finishing.
+- Develop in minimal complete stages by default; apply [Bounded Improvement and Stopping Policy](./RULEBOOK.md#bounded-improvement-and-stopping-policy) to scope review, backlog and completion.
