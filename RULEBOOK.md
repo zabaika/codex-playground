@@ -141,7 +141,7 @@ Keep documentation split by responsibility:
 - do not add features beyond what was requested
 - do not introduce abstractions for single-use code
 - do not add flexibility, configurability, or extension points that were not requested
-- do not add defensive handling for scenarios that are impossible or unsupported in the current system; do not turn isolated failures into permanent safeguards unless supported by evidence of recurrence, an explicit reliability requirement, or a material security or data-integrity risk; prefer the smallest effective correction
+- do not add defensive handling for scenarios that are impossible or unsupported in the current system
 - if the implementation is materially longer or more layered than necessary, rewrite it smaller before calling it done
 - use the senior-engineer test: if a strong reviewer would call the solution overcomplicated, simplify it
 
