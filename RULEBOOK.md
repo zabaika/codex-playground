@@ -189,7 +189,7 @@ Keep documentation split by responsibility:
 - translate vague tasks into verifiable outcomes before implementation
 - before substantial planning, consolidate the current mandatory requirements, latest corrections, scope exclusions, and open decisions; distinguish user decisions, observed facts, and proposed assumptions
 - prefer checks that can prove the change, such as a reproducing test, a contract check, or an explicit observable behavior change
-- for defect fixes, verify that the change addresses the established cause of the contract violation; exception suppression, fallback values and retries count as a correction only when they implement the intended failure-handling contract
+- for defect fixes, establish the cause of the contract violation using a reproducing test, a discriminating probe, or other relevant evidence before implementing a fix, then verify that the change addresses it; exception suppression, fallback values and retries count as a correction only when they implement the intended failure-handling contract
 - for multi-step tasks, state a short plan where each step names its verification check
 - for substantial multi-step implementation, organize the plan into small, independently verifiable steps
 - each step must state its outcome, prerequisites, relevant contracts/settings, mandatory conditions, test scenarios, and completion checks; verify that it can be followed using the shared contract, the step, and its precise references, with dependencies and checks available at that point
