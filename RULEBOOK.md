@@ -141,7 +141,7 @@ Keep documentation split by responsibility:
 - do not add features beyond what was requested
 - do not introduce abstractions for single-use code
 - do not add flexibility, configurability, or extension points that were not requested
-- do not add defensive handling for scenarios that are impossible or unsupported in the current system
+- do not add defensive handling for scenarios that are impossible or unsupported in the current system; do not turn isolated failures into permanent safeguards without a justified reliability, security or data-integrity need
 - if the implementation is materially longer or more layered than necessary, rewrite it smaller before calling it done
 - use the senior-engineer test: if a strong reviewer would call the solution overcomplicated, simplify it
 
@@ -189,7 +189,7 @@ Keep documentation split by responsibility:
 - translate vague tasks into verifiable outcomes before implementation
 - before substantial planning, consolidate the current mandatory requirements, latest corrections, scope exclusions, and open decisions; distinguish user decisions, observed facts, and proposed assumptions
 - prefer checks that can prove the change, such as a reproducing test, a contract check, or an explicit observable behavior change
-- for defect fixes, verify that the change addresses the established cause of the contract violation; exception suppression, fallback values and retries count as a correction only when they implement the intended failure-handling contract
+- for defect fixes, establish the cause of the contract violation with evidence before implementing a fix, then verify that the change addresses it; exception suppression, fallback values and retries count as a correction only when they implement the intended failure-handling contract
 - for multi-step tasks, state a short plan where each step names its verification check
 - for substantial multi-step implementation, organize the plan into small, independently verifiable steps
 - each step must state its outcome, prerequisites, relevant contracts/settings, mandatory conditions, test scenarios, and completion checks; verify that it can be followed using the shared contract, the step, and its precise references, with dependencies and checks available at that point
