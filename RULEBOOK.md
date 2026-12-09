@@ -835,6 +835,17 @@ Choose verification by the meaning and impact of the change, not its file extens
 
 Before adding or relocating engineering documentation, name the operator action or recurring agent decision it supports. Use its existing canonical owner and update or merge the explanation there. Internal changes do not require new README or AGENTS text while their documented contracts remain accurate. Keep execution history in local execution records, following the contract below; operational guidance owns the implemented system.
 
+In setup and operational documentation, describe supported behavior, configuration,
+operator procedures, recovery and material limitations. Keep run-specific results,
+attempt histories and temporary progress in local execution records.
+
+Include an exact date, version, hash, run ID or artifact path only when it supports
+identification, verification, recovery or safe cleanup; make that operational purpose
+clear. A successful past check is not a standing guarantee of system behavior.
+
+Before removing execution history, preserve needed evidence in local records and
+retain reusable constraints and recovery instructions under their canonical owner.
+
 ### Implementation Plans and Execution Records
 
 - Implementation plans own goals, scope, accepted decisions, dependencies, executable steps, recovery and acceptance criteria. Update affected requirements in place when decisions change. Keep plans self-contained for reuse without local execution records.
