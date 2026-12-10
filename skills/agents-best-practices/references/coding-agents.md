@@ -386,6 +386,15 @@ Migration and validation boundary cases:
 - **Extraction dependency closure:** a proposed lower module needs an SDK helper still owned by its entrypoint. Detect the resulting back-edge during the step walkthrough and resolve the helper's owner before declaring the extraction executable; a neighboring extraction whose dependencies already exist needs no extra prerequisite or shared service.
 - **Check still running:** a costly validation handle remains live after a quiet interval or stop request. Observe or stop that handle under repository process policy; a neighboring terminal failure may be rerun once its cause or required environment permission is addressed.
 
+Delivery and interaction boundary cases:
+
+- **Local success, different target:** a checkout build passes but a container stage omits an imported configuration file; a warm launch passes but cold image preparation is untested; a loopback test bypasses target proxy networking. Select the nearest bounded check of the actual difference under repository Test Rules. The neighboring unchanged delivery path reuses applicable evidence without a full release rehearsal.
+- **Invalid experimental fixture:** a long rehearsal has missing renderer arguments or inaccessible configuration roots. Apply cheap preflight before expensive work, retain consumed attempts, and preserve the original failure separately from successful cleanup or health checks. A valid fixture may proceed within its existing permissions and budget.
+- **Optional broken capability:** byte-range handling fails but only full downloads are required. Consider supported disabling before a custom parser; the contrasting explicit byte-range contract must remain implemented or blocking until an approved scope change.
+- **Representation changes identity:** a malformed string changes during persistence after being hashed. Apply the language's representation rules and the Rulebook's canonical-value contract; verify the storage round trip without weakening identity checks or rejecting valid Unicode.
+- **Stale callback after completion:** a delayed field error arrives after successful submission, while separate tabs own independent drafts. Preserve the current result and independent operation state under repository lifecycle rules, without adding a state framework or cross-tab coordinator.
+- **Visual choice versus acceptance:** a visual-only draft needs a stable visible preview or saved comparison before asking for a choice. Use the project's draft gate where explicitly supported; final acceptance retains mandatory checks and review. Inspect composition when labels or short numeric values wrap, including visible errors; lack of overflow alone does not establish correct layout.
+
 Over-broad refactor:
 
 - limits changes to the requested behavior;

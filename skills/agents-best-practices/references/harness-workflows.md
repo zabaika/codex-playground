@@ -107,6 +107,13 @@ assumption, smallest necessary correction, negative test/invariant and acceptanc
 check. Resolve blockers or leave them explicitly blocking implementation; do not
 turn every question into a component, field or mandatory report section.
 
+For a material unverified assumption, choose the nearest discriminating probe
+before building dependent stages. Apply the Rulebook's Test Rules to delivery-target
+differences and its Bounded Improvement policy to cheap experiment preflight;
+retain the evidence or open limitation in the existing plan/execution records,
+without adding another review or assumption register. Preserve the first failure
+separately from recovery under Logging Rules.
+
 ### A. Semantic Contracts
 
 Identify the independent processing unit, allowed combinations, transformations
