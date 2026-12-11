@@ -908,9 +908,9 @@ Before pushing:
 
 Commit message rules:
 
-- use commit subjects that uniquely identify the change within nearby project history
-- prefer commit messages that name the actual behavior, subsystem, or contract being changed
-- avoid generic subjects such as `fix`, `cleanup`, `updates`, `refine`, `misc`, or similarly low-information summaries
+- require commit subjects in the form `<type>: <description>`. Use a lowercase type and a concise English imperative description naming the concrete change; a prefix alone is insufficient. Add an optional `(scope)` only when an established subsystem name clearly improves precision; omit it for cross-cutting changes.
+- choose the type by the primary effect: feat, fix, perf, refactor, docs, test, style, build, ci, chore or revert. Use docs/test/style only when changes are limited to documentation/tests/code formatting; accompanying docs and tests retain the behavioral change's type.
+- mark breaking changes with `!` and explain the incompatibility in the commit body.
 
 ### Commit and Push Discipline
 
