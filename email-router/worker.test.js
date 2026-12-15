@@ -50,6 +50,200 @@ function environment(options = {}) {
   };
 }
 
+const PASS_AUTH = "mx.cloudflare.net; spf=none smtp.helo=mail.sender.example; " +
+  "spf=pass smtp.mailfrom=alice@sender.example; dkim=pass; dmarc=pass";
+
+test("authenticated Spanish phishing reaches review instead of the normal inbox", async (t) => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(structuredClone(record)));
+  for (const [body, score, signals] of [
+    ['<p>Confirme sus datos de acceso para evitar la suspensión de su cuenta.</p>' +
+      '<a href="https://action.example.net/">Confirmar mis datos</a>', 40,
+      ["credential_request", "account_threat", "external_action_link"]],
+    ['<p>Reprograme la entrega de su paquete para evitar su devolución.</p>' +
+      '<a href="https://action.example.net/">Reprogramar entrega</a>', 35,
+      ["delivery_action", "account_threat", "external_action_link"]]
+  ]) {
+    const m = message({ body, headers: { from: "Service <alice@sender.example>",
+      "content-type": "text/html; charset=utf-8", "authentication-results": PASS_AUTH } });
+    const env = environment();
+    await worker.email(m, env);
+    assert.deepEqual(m.forwarded, ["zabaevu+suspicious@gmail.com"]);
+    assert.equal(env.entries.length, 0);
+    const decision = logs.pop();
+    assert.equal(decision.score, score);
+    assert.deepEqual(decision.signals, signals);
+  }
+});
+
+test("ordinary resets, deliveries and client mail remain outside strict quarantine", async () => {
+  for (const body of [
+    '<p>Reset your password</p><a href="https://accounts.example.org/reset">Reset password</a>',
+    '<p>Your package has been delivered.</p><a href="https://tracking.example.net/">Track</a>',
+    '<p>We would like to discuss consulting. Our website:</p><a href="https://client.example.net/">About us</a>',
+    '<p>Reprograme la entrega.</p><img src="https://images.example.net/logo.png">' +
+      '<a href="mailto:help@other.example">Contact</a><a href="#footer">Footer</a>'
+  ]) {
+    const m = message({ body, headers: { "content-type": "text/html", "authentication-results": PASS_AUTH } });
+    const env = environment();
+    await worker.email(m, env);
+    assert.deepEqual(m.forwarded, ["zabaevu+pro@gmail.com"]);
+    assert.equal(env.entries.length, 0);
+  }
+});
+
+test("HTML entities, split action labels and language variants retain review delivery", async () => {
+  for (const [body, score] of [
+    ['<p>Reprograme la entrega.</p><a href="https://evil.example.net/">Reprogramar<br>mi entrega</a>', 25],
+    ['<p>Reprograme la entrega.</p><a href="https://evil.example.net/">Reprogramar<div>entrega</div></a>', 25],
+    ['<p>Confirme sus datos de acceso para evitar la suspensi&oacute;n de su cuenta.</p>' +
+      '<a href="https&#58;//evil.example.net/">Confirmar&nbsp;mis datos</a>', 40],
+    ['<p>Confirm your identity. Your account will be suspended.</p>' +
+      '<a href="https://evil.example.net/">Confirm identity</a>', 40],
+    ['<p>Подтвердите личность. Доступ будет заблокирован.</p>' +
+      '<a href="https://evil.example.net/">Подтвердить данные</a>', 40]
+  ]) {
+    const m = message({ body, forwardError: true, headers: { "content-type": "text/html; charset=utf-8" } });
+    const env = environment();
+    await worker.email(m, env);
+    assert.equal(env.entries[0].metadata.score, score, body);
+    assert.equal(env.entries[0].metadata.verdict, "forward-failed");
+  }
+});
+
+test("footer URLs and image sources cannot borrow an unrelated action", async () => {
+  for (const [type, body] of [
+    ["text/plain", "Reprograme la entrega.\n\nAviso legal: https://legal.example.net/privacy"],
+    ["text/plain", "Reprograme la entrega.\nAviso legal: https://legal.example.net/privacy"],
+    ["text/plain", "Reprograme la entrega.\nAviso legal:\nhttps://legal.example.net/privacy"],
+    ["text/html", '<p>Reprograme la entrega.</p><img src="https://images.example.net/logo">' +
+      '<a href="https://legal.example.net/privacy">Privacy policy</a>'],
+    ["text/html", '<style>confirm your identity</style><script>account will be suspended</script>' +
+      '<p>Hello there</p>']
+  ]) {
+    const env = environment();
+    await worker.email(message({ body, forwardError: true, headers: { "content-type": type } }), env);
+    assert.ok(env.entries[0].metadata.score < 25);
+    assert.ok(!env.entries[0].metadata.reasons.includes("external_action_link"));
+  }
+});
+
+test("registered domains respect public and private suffix boundaries", async () => {
+  for (const [from, href, score] of [
+    ["alice@news.example.co.uk", "https://account.example.co.uk/", 20],
+    ["alice@news.example.co.uk", "https://account.other.co.uk/", 30],
+    ["alice@tenant.github.io", "https://other.github.io/", 30]
+  ]) {
+    const env = environment();
+    await worker.email(message({ forwardError: true, headers: { from, "content-type": "text/html" },
+      body: '<p>Confirm your identity</p><a href="' + href + '">Confirm identity</a>' }), env);
+    assert.equal(env.entries[0].metadata.score, score);
+  }
+});
+
+test("a bare plain-text action URL uses its nearest caption", async () => {
+  const env = environment();
+  await worker.email(message({ forwardError: true,
+    body: "Reprograme la entrega.\nhttps://action.example.net/" }), env);
+  assert.equal(env.entries[0].metadata.score, 25);
+  assert.ok(env.entries[0].metadata.reasons.includes("external_action_link"));
+});
+
+test("subject and repeated MIME alternatives cannot multiply one semantic category", async () => {
+  const text = "Confirme sus datos de acceso para evitar la suspensión de su cuenta.";
+  for (const encoding of ["base64", "quoted-printable"]) {
+    const encode = value => encoding === "base64" ? Buffer.from(value).toString("base64") :
+      [...Buffer.from(value)].map(byte => "=" + byte.toString(16).padStart(2, "0").toUpperCase()).join("");
+    const body = ["--p", "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: " + encoding,
+      "", encode((text + "\n").repeat(5)), "--p", "Content-Type: text/html; charset=utf-8",
+      "Content-Transfer-Encoding: " + encoding, "", encode('<p>' + text.repeat(5) + '</p>' +
+        '<a href="https://evil.example.net/">Confirmar mis datos</a>'), "--p--"].join("\r\n");
+    const env = environment();
+    await worker.email(message({ body, forwardError: true, headers: {
+      subject: "=?UTF-8?B?" + Buffer.from(text).toString("base64") + "?=",
+      "content-type": 'multipart/alternative; boundary="p"', "authentication-results": PASS_AUTH } }), env);
+    assert.equal(env.entries[0].metadata.score, 40);
+  }
+});
+
+test("MAIL FROM SPF is independent of HELO and quoted property values", async () => {
+  for (const [auth, score] of [
+    ["spf=fail smtp.helo=sender.example; spf=pass smtp.mailfrom=alice@sender.example", 0],
+    ["spf=pass smtp.helo=sender.example; spf=fail smtp.mailfrom=alice@sender.example", 15],
+    ['spf=fail smtp.mailfrom="alice,smtp.helo=sender.example"', 15]
+  ]) {
+    const env = environment();
+    await worker.email(message({ forwardError: true,
+      headers: { "authentication-results": "mx.cloudflare.net; " + auth } }), env);
+    assert.equal(env.entries[0].metadata.score, score);
+  }
+});
+
+test("only the first raw authentication field is trusted, across stream chunks and folds", async () => {
+  const raw = "Authentication-Results: mx.cloudflare.net;\r\n\tdmarc=fail\r\n" +
+    "Authentication-Results: mx.cloudflare.net; dmarc=pass\r\n" +
+    "From: alice@example.org\r\nMessage-ID: <test@example.org>\r\n\r\nHello";
+  const m = message({ raw, forwardError: true,
+    headers: { "authentication-results": "mx.cloudflare.net; dmarc=pass" } });
+  const bytes = m.rawBytes;
+  m.raw = new ReadableStream({ start(controller) {
+    for (let offset = 0; offset < bytes.length; offset += 7) controller.enqueue(bytes.slice(offset, offset + 7));
+    controller.close();
+  } });
+  const env = environment();
+  await worker.email(m, env);
+  assert.equal(env.entries[0].metadata.score, 40);
+  assert.deepEqual(new Uint8Array(env.entries[0].body), bytes);
+});
+
+test("oversized raw headers never downgrade authenticated failure into normal delivery", async () => {
+  const raw = "Authentication-Results: mx.cloudflare.net; dmarc=fail\r\nX-Padding: " +
+    "a".repeat(65536) + "\r\n\r\n" + "b".repeat(530000);
+  const m = message({ raw });
+  const env = environment();
+  await worker.email(m, env);
+  assert.deepEqual(m.forwarded, []);
+  assert.equal(env.entries[0].metadata.verdict, "scan-failed");
+  assert.deepEqual(new Uint8Array(env.entries[0].body), m.rawBytes);
+});
+
+test("large-message forwarding failure retains the full raw after header inspection", async () => {
+  const m = message({ body: "x".repeat(530000), forwardError: true });
+  const env = environment();
+  await worker.email(m, env);
+  assert.deepEqual(new Uint8Array(env.entries[0].body), m.rawBytes);
+});
+
+test("header terminators at the size boundary do not depend on stream chunking", async () => {
+  const first = "Authentication-Results: mx.cloudflare.net; dmarc=fail\r\nX-Padding: ";
+  const raw = first + "a".repeat(65535 - first.length) + "\r\n\r\n" + "b".repeat(530000);
+  for (const chunkSize of [65536, raw.length]) {
+    const m = message({ raw });
+    m.raw = new ReadableStream({ start(controller) {
+      for (let offset = 0; offset < m.rawBytes.length; offset += chunkSize) {
+        controller.enqueue(m.rawBytes.slice(offset, offset + chunkSize));
+      }
+      controller.close();
+    } });
+    const env = environment();
+    await worker.email(m, env);
+    assert.deepEqual(m.forwarded, ["zabaevu+suspicious@gmail.com"]);
+    assert.equal(env.entries.length, 0);
+  }
+});
+
+test("financial action requests use the sensitive-action category without delivery double counting", async () => {
+  for (const action of ["Pay the delivery fee", "Realice un pago", "Оплатите доставку"]) {
+    const body = '<p>' + action + '. Reprograme la entrega para evitar su devolución.</p>' +
+      '<a href="https://pay.other.example/">' + action + '</a>';
+    const env = environment();
+    await worker.email(message({ body, forwardError: true,
+      headers: { "content-type": "text/html; charset=utf-8", "authentication-results": PASS_AUTH } }), env);
+    assert.equal(env.entries[0].metadata.score, 40);
+    assert.ok(!env.entries[0].metadata.reasons.includes("delivery_action"));
+  }
+});
+
 test("clean messages keep their domain-specific destinations", async () => {
   for (const suffix of ["pro", "dev"]) {
     const m = message({ to: "user@zabaev." + suffix });
@@ -175,7 +369,7 @@ test("removing brand matching preserves suspicious TLD and phishing signals", as
   }, body: PHISH });
   await worker.email(phish, env);
   assert.deepEqual(phish.forwarded, []);
-  assert.equal(env.entries[1].metadata.score, 64);
+  assert.equal(env.entries[1].metadata.score, 70);
   assert.equal(env.entries[1].metadata.verdict, "spam");
 });
 
@@ -191,7 +385,7 @@ for (const encoding of ["7bit", "base64", "quoted-printable"]) {
     const env = environment();
     await worker.email(m, env);
     assert.deepEqual(m.forwarded, []);
-    assert.equal(env.entries[0].metadata.score, 64);
+    assert.equal(env.entries[0].metadata.score, 70);
     assert.equal(env.entries[0].metadata.verdict, "spam");
   });
 }
@@ -205,13 +399,15 @@ test("multipart HTML is decoded and encoded dangerous filenames are inspected", 
   ].join("\r\n") });
   const env = environment();
   await worker.email(m, env);
-  assert.deepEqual(m.forwarded, ["zabaevu+suspicious@gmail.com"]);
-  // Force forwarding failure in a second message so metadata is observable.
+  assert.deepEqual(m.forwarded, []);
+  assert.equal(env.entries[0].metadata.verdict, "spam");
+  assert.equal(env.entries[0].metadata.score, 65);
+  // Force forwarding failure in an attachment-only message as another path.
   const retry = message({ headers: Object.fromEntries(m.headers), forwardError: true,
     body: ["--part", "Content-Type: application/octet-stream",
       "Content-Disposition: attachment; filename*=utf-8''payload%2Eexe", "", "data", "--part--"].join("\r\n") });
   await worker.email(retry, env);
-  assert.ok(env.entries[0].metadata.reasons.includes("dangerous attachment payload.exe"));
+  assert.ok(env.entries[1].metadata.reasons.includes("dangerous attachment payload.exe"));
 });
 
 test("MIME resource limits quarantine the complete raw message instead of bypassing scanning", async () => {
@@ -298,7 +494,7 @@ test("normal encoded mail still forwards and encoded links are scanned", async (
     body: Buffer.from(links).toString("base64"), forwardError: true });
   const env = environment();
   await worker.email(m, env);
-  assert.ok(env.entries[0].metadata.reasons.includes("many link hosts 16"));
+  assert.ok(env.entries[0].metadata.reasons.includes("many_link_hosts"));
 });
 
 test("a MIME limit failure plus unavailable storage explicitly rejects mail", async () => {
@@ -352,8 +548,8 @@ test("authentication comments and quoted parameters cannot inject method results
     ['mx.cloudflare.net; spf=pass smtp.mailfrom="a,;dkim=pass@example.org"; dmarc=pass', 0],
     ['mx.cloudflare.net; spf=pass (dkim=pass); dmarc=pass, attacker.example; dkim=pass', 0],
     ["mx.cloudflare.net; x-dkim=pass; spf=pass; dmarc=pass", 0],
-    ["mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass", -25],
-    ["mx.cloudflare.net 1 (trusted); spf = pass; dkim = pass; dmarc = pass", -25],
+    ["mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass", 0],
+    ["mx.cloudflare.net 1 (trusted); spf = pass; dkim = pass; dmarc = pass", 0],
     ["mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass (unterminated", 0]
   ];
   for (const [auth, score] of cases) {
@@ -377,7 +573,7 @@ test("subject encodings do not change the phishing verdict, even above the body 
       await worker.email(m, env);
       assert.deepEqual(m.forwarded, []);
       assert.equal(env.entries[0].metadata.verdict, "spam");
-      assert.equal(env.entries[0].metadata.score, rawSize ? 70 : 65);
+      assert.equal(env.entries[0].metadata.score, rawSize ? 80 : 75);
     }
   }
 });
@@ -454,7 +650,7 @@ test("each email logs its score, classification and completed action without mes
       body: "private body marker" });
     await worker.email(m, environment());
     assert.equal(logs.length, 1);
-    assert.deepEqual(logs.pop(), { event: "email_decision", ...expected });
+    assert.deepEqual(logs.pop(), { event: "email_decision", signals: [], ...expected });
   }
 });
 
@@ -463,7 +659,7 @@ test("failed storage logs rejection instead of a successful quarantine", async (
   t.mock.method(console, "log", record => logs.push(structuredClone(record)));
   const m = message({ forwardError: true });
   await assert.rejects(worker.email(m, environment({ storageError: true })));
-  assert.deepEqual(logs, [{ event: "email_decision", score: 0, verdict: "clean",
+  assert.deepEqual(logs, [{ event: "email_decision", score: 0, signals: [], verdict: "clean",
     action: "rejected", reason: "forward-failed" }]);
 });
 
@@ -473,11 +669,11 @@ test("incomplete scans are logged as unclassified and unexpected errors have no 
   const m = message({ headers: { "content-type": 'multipart/mixed; boundary="part"' },
     body: Array.from({ length: 101 }, () => "--part\r\n\r\nx\r\n").join("") + "--part--" });
   await worker.email(m, environment());
-  assert.deepEqual(logs.pop(), { event: "email_decision", score: 0, verdict: "unclassified",
+  assert.deepEqual(logs.pop(), { event: "email_decision", score: 0, signals: [], verdict: "unclassified",
     action: "quarantined", reason: "scan-failed" });
   const broken = message();
   broken.raw = new ReadableStream({ start(controller) { controller.error(new Error("private error marker")); } });
   await assert.rejects(worker.email(broken, environment()));
-  assert.deepEqual(logs, [{ event: "email_decision", score: null, verdict: "unclassified",
+  assert.deepEqual(logs, [{ event: "email_decision", score: null, signals: [], verdict: "unclassified",
     action: "rejected", reason: null }]);
 });

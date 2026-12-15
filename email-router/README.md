@@ -14,7 +14,7 @@ Email Worker that filters all mail arriving at `zabaev.pro` and `zabaev.dev`.
 - Reply-To domain mismatch, display-name spoofing
 - Sender domain on a suspicious TLD
 - Missing `Message-ID`
-- Phishing phrases in subject and body
+- Semantic phishing categories in subject and decoded body (English, Spanish and Russian)
 - Dangerous attachment extensions (`.exe`, `.js`, `.iso`, `.docm`, …)
 - Excessive number of distinct link hosts
 
@@ -24,10 +24,45 @@ names. The SMTP envelope sender remains separate in quarantine metadata.
 addresses contribute at most one mismatch signal. RFC 2047 subjects are decoded
 before phishing checks, including when body scanning is skipped.
 
-Authentication scoring reads only the first `Authentication-Results` field
-and requires the exact `mx.cloudflare.net` service identity. Subsequent fields
-cannot fill missing results. Comments and quoted parameters cannot inject
-authentication methods; malformed first fields provide no authentication score.
+Authentication scoring reads the first individual `Authentication-Results`
+field from the raw header stream and requires the exact `mx.cloudflare.net`
+service identity. Subsequent fields cannot fill missing results. SPF checks
+use MAIL FROM results rather than HELO-only results. Comments and quoted
+parameters cannot inject methods; malformed first fields provide no
+authentication score. An oversized header block is quarantined as
+`scan-failed`, including when the body exceeds the scan size limit.
+Passing authentication never subtracts points from content risk.
+
+Content categories contribute once per message, including repeated subject,
+text and HTML alternatives:
+
+| Signal | Points |
+| --- | --- |
+| Credential, identity or explicit payment action | 20 |
+| Delivery rescheduling action, without the preceding category | 15 |
+| Threat of access restriction or parcel return | 10 |
+| An action link outside the sender's registered domain | 10 |
+| Other existing English scam phrases | 20 |
+| More than 15 distinct web link hosts | 10 |
+
+The external action signal requires an action-bearing link label, an action
+on the same line as a plain URL, or its nearest caption in the same paragraph.
+It ignores image sources, mailto
+links, anchors and unrelated footer links. Registered-domain comparison uses
+the Public Suffix List, including private suffixes. URLs are never fetched.
+HTML parsing decodes entities and preserves word boundaries across block tags.
+
+These are heuristic rules, not a trained classifier or a guarantee of phishing
+detection. Benign urgent messages and third-party payment services can trigger
+review; novel wording or attacker-controlled matching domains can evade rules.
+Keep thresholds at 25/60 during initial observation: newly detected suspicious
+mail uses the existing review destination, while scores of 60 or more retain
+the existing KV-only quarantine. Review real false positives before promoting
+additional combinations to strict quarantine.
+
+The `+suspicious` destination is an alias in the same Gmail account. Configure
+a Gmail filter matching `deliveredto:zabaevu+suspicious@gmail.com` to apply a
+review label. Do not select "Never send it to Spam" for all forwarded mail.
 
 Text and HTML MIME parts are decoded before scanning, including base64,
 quoted-printable and declared character sets. Attachment checks use decoded
@@ -83,7 +118,9 @@ in the deployment tool or Cloudflare API; the module cannot configure platform
 logging. Prefer Bearer authorization to avoid credentials in URLs altogether.
 
 Each email invocation emits one structured `email_decision` console log with
-`score`, `verdict`, `action` and `reason`. Filter Workers Logs by
+`score`, `signals`, `verdict`, `action` and `reason`. `signals` contains only
+fixed content category codes; it never includes message text or link URLs.
+Filter Workers Logs by
 `event = email_decision` to inspect filtering outcomes alongside invocation logs.
 `verdict` is `clean` (below 25), `suspicious` (25–59), or `spam` (60 and above).
 `action` is `forwarded`, `quarantined`, or `rejected`; it records the delivery
@@ -156,7 +193,8 @@ npm test
 ```
 
 Dependency versions and integrity hashes are owned by `package.json` and
-`package-lock.json`. The bundle includes `postal-mime` (MIT-0); esbuild is a
+`package-lock.json`. The bundle includes `postal-mime` (MIT-0), `htmlparser2`
+(MIT) and `tldts` (MIT); esbuild is a
 local build dependency only. Rebuild after editing `src/worker.js`, and include
 the regenerated `worker.js` in the same change.
 
@@ -168,5 +206,9 @@ send real email or access a Cloudflare account.
 
 ## Tuning
 
-`SPAM_THRESHOLD` (60) and `SUSPICIOUS_THRESHOLD` (25) at the top of `src/worker.js`.
-Lower the suspicious threshold if too much spam reaches the normal inbox.
+Named policy constants at the top of `src/worker.js` own authentication and
+attachment weights, thresholds, parsing limits and quarantine bounds.
+`src/content-signals.js` owns content weights and recognition patterns.
+Each policy constant has an English comment explaining its purpose.
+Tune a concrete signal against phishing and legitimate controls instead of
+lowering the global threshold just to fit one campaign.
