@@ -7,7 +7,7 @@ import shutil
 import sqlite3
 
 from job_search.config import RuntimeSettings
-from job_search.infrastructure.db.connection import load_connection, write_tx
+from job_search.infrastructure.db.connection import backup_database, load_connection, write_tx
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +67,11 @@ class ArtifactCleanupService:
             before_counts = self._database_counts(conn)
             all_candidate_ids = self._all_candidate_ids(conn)
             missing_keep_candidate_ids = sorted(set(keep_candidate_ids) - set(all_candidate_ids))
+            if request.apply and missing_keep_candidate_ids:
+                raise ValueError(
+                    "Unknown keep_candidate_ids: "
+                    + ", ".join(missing_keep_candidate_ids)
+                )
             delete_candidate_ids = sorted(set(all_candidate_ids) - set(keep_candidate_ids))
             entity_ids_to_delete = self._candidate_related_entity_ids(conn, delete_candidate_ids)
             referenced_folders = self._referenced_candidate_folders(conn, keep_candidate_ids)
@@ -77,7 +82,7 @@ class ArtifactCleanupService:
             backup_path = None
 
             if request.apply:
-                backup_path = self._backup_database(request.backup_dir)
+                backup_path = self._backup_database(conn, request.backup_dir)
                 self._apply_database_cleanup(conn, delete_candidate_ids, entity_ids_to_delete)
                 self._apply_artifact_folder_cleanup(delete_folders, metadata_files)
 
@@ -150,12 +155,12 @@ class ArtifactCleanupService:
             return []
         return sorted(self._runtime_settings.artifact_root.rglob(".DS_Store"))
 
-    def _backup_database(self, backup_dir: Path | None) -> Path:
+    def _backup_database(self, conn: sqlite3.Connection, backup_dir: Path | None) -> Path:
         target_dir = backup_dir or Path("/private/tmp")
         target_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         backup_path = target_dir / f"job_search_before_cleanup_{timestamp}.sqlite"
-        shutil.copy2(self._runtime_settings.db_path, backup_path)
+        backup_database(conn, backup_path)
         return backup_path
 
     def _apply_database_cleanup(self, conn: sqlite3.Connection, candidate_ids: list[str], entity_ids: set[str]) -> None:

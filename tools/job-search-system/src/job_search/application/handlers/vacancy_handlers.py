@@ -721,16 +721,6 @@ class VacancyHandlers:
         if action_state == "completed" and action_type in self._EXTERNAL_ACTION_APPROVAL_REQUIRED_ACTIONS:
             if not command.external_action_approval_id:
                 raise ValueError(f"external_action_approval_id is required for completed {action_type}")
-            approval = self._assert_external_action_approval(
-                candidate_id=command.candidate_id,
-                approval_id=command.external_action_approval_id,
-                platform=platform,
-                action_type=action_type,
-                artifact_id=command.artifact_id,
-                canonical_vacancy_id=command.canonical_vacancy_id,
-                application_id=command.application_id,
-                external_target=command.external_target,
-            )
         idempotency_key = command.idempotency_key or self._manual_board_action_idempotency_key(
             candidate_id=command.candidate_id,
             platform=platform,
@@ -742,6 +732,17 @@ class VacancyHandlers:
             occurred_at=occurred_at,
         )
         with write_tx(self._conn, immediate=True):
+            if action_state == "completed" and action_type in self._EXTERNAL_ACTION_APPROVAL_REQUIRED_ACTIONS:
+                approval = self._assert_external_action_approval(
+                    candidate_id=command.candidate_id,
+                    approval_id=command.external_action_approval_id,
+                    platform=platform,
+                    action_type=action_type,
+                    artifact_id=command.artifact_id,
+                    canonical_vacancy_id=command.canonical_vacancy_id,
+                    application_id=command.application_id,
+                    external_target=command.external_target,
+                )
             action, reused = self._manual_board_action_repository.record_action(
                 candidate_id=command.candidate_id,
                 platform=platform,
@@ -848,14 +849,31 @@ class VacancyHandlers:
             )
         target_entity_type = "application" if command.application_id else "vacancy" if command.canonical_vacancy_id else None
         target_entity_id = command.application_id or command.canonical_vacancy_id
-        idempotency_key = command.idempotency_key or self._external_action_approval_idempotency_key(
-            platform=platform,
-            action_type=action_type,
-            artifact_id=command.artifact_id,
-            target_entity_id=target_entity_id,
-            external_target=command.external_target,
-        )
         with write_tx(self._conn, immediate=True):
+            latest = self._approval_repository.get_latest_external_action_approval(
+                candidate_id=command.candidate_id,
+                platform=platform,
+                action_type=action_type,
+                artifact_id=command.artifact_id,
+                target_entity_type=target_entity_type,
+                target_entity_id=target_entity_id,
+                external_target=command.external_target,
+            )
+            if command.idempotency_key:
+                idempotency_key = command.idempotency_key
+            elif latest and latest["approval_state"] == approval_state and latest["actor"] == actor:
+                idempotency_key = str(latest["idempotency_key"])
+            else:
+                idempotency_key = self._external_action_approval_idempotency_key(
+                    platform=platform,
+                    action_type=action_type,
+                    artifact_id=command.artifact_id,
+                    target_entity_id=target_entity_id,
+                    external_target=command.external_target,
+                    approval_state=approval_state,
+                    actor=actor,
+                    previous_approval_id=str(latest["approval_id"]) if latest else None,
+                )
             approval, reused = self._approval_repository.record_approval(
                 candidate_id=command.candidate_id,
                 approval_type="external_action_approval",
@@ -1701,6 +1719,9 @@ class VacancyHandlers:
         artifact_id: str | None,
         target_entity_id: str | None,
         external_target: str | None,
+        approval_state: str,
+        actor: str,
+        previous_approval_id: str | None,
     ) -> str:
         parts = [
             "external_action_approval",
@@ -1709,6 +1730,9 @@ class VacancyHandlers:
             artifact_id or "",
             target_entity_id or "",
             external_target or "",
+            approval_state,
+            actor,
+            previous_approval_id or "",
         ]
         return str(uuid.uuid5(uuid.NAMESPACE_URL, "|".join(parts)))
 
@@ -1764,6 +1788,17 @@ class VacancyHandlers:
             raise PermissionError("external_action_approval target does not match board action")
         if str(approval.get("external_target") or "") != (external_target or ""):
             raise PermissionError("external_action_approval external_target does not match board action")
+        latest = self._approval_repository.get_latest_external_action_approval(
+            candidate_id=candidate_id,
+            platform=platform,
+            action_type=action_type,
+            artifact_id=approval.get("artifact_id"),
+            target_entity_type=approval.get("target_entity_type"),
+            target_entity_id=approval.get("target_entity_id"),
+            external_target=approval.get("external_target"),
+        )
+        if latest is None or latest["approval_id"] != approval_id:
+            raise PermissionError("external_action_approval was superseded by a later decision")
         return approval
 
     def _assert_artifact_belongs_to_candidate(self, artifact_id: str, candidate_id: str) -> None:

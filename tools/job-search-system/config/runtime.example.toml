@@ -3,14 +3,22 @@
 executable = ""
 
 [paths]
+# Replace generic placeholders with absolute project paths in runtime.local.toml.
+# Relative paths, if used, resolve from the process cwd, not the config directory.
 db_path = '/absolute/path/to/project/data/job_search.sqlite'
 artifact_root = '/absolute/path/to/project/data/artifacts'
 sqlite_config_path = '/absolute/path/to/repo/common/config/sqlite.toml'
 
 [runtime]
+# Locale metadata reported by system status; artifact language is a command option.
 default_locale = 'en'
+# Compatibility metadata only; does not enable a backend AI provider or gate import.
+# AI reasoning runs in skills; backend validates/imports schema-bound drafts.
 enable_ai_extraction = false
+# Maximum body bytes per API request (default 1 MiB); oversized bodies return 413.
+# Configure a positive byte count. CLI file intake has separate protocol limits.
 api_max_body_bytes = 1048576
+# API local-file ingestion is opt-in. Prefer CLI for files; keep API loopback-only.
 api_allow_local_file_sources = false
 
 [integrations]

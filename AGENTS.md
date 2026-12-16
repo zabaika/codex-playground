@@ -102,7 +102,8 @@ For `tools/job-search-system` Stage 3 work, always use this loop:
 - open the referenced `Job/job-search-skills/00-10` source docs
 - implement through command/query/API boundaries, never direct SQLite writes from UI, skills, or AI
 - add or update tests
-- update `capability-coverage.md`, remove or narrow the completed item in `stage3-backlog.md`, and update `Job/job-search-skills/10-job-search-implementation-journal.md` in the same change
+- update `capability-coverage.md` and remove or narrow the completed item in `stage3-backlog.md` in the same change
+- keep execution position and history in Git-ignored `tools/job-search-system/data/implementation/stage3-backlog/state.md` and `journal.md`, following [Implementation Plans and Execution Records](./RULEBOOK.md#implementation-plans-and-execution-records); the Obsidian source documents own design intent, not a second current execution journal
 - treat `stage3-backlog.md` as a temporary work plan for unresolved work only, not as an archive of completed implementation
 
 When working in `common`, prefer these sources in this order:

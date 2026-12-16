@@ -119,7 +119,7 @@ CLI и shell scripts нужны для повторяемых операций, 
 
 - Не редактируйте SQLite напрямую.
 - Не правьте persisted artifacts вручную и не считайте их зарегистрированными после ручной правки.
-- Не меняйте файлы в `tools/job-search-system/data/` руками, кроме удаления локальных generated artifacts после dry-run cleanup.
+- Не меняйте и не удаляйте persisted artifacts в `tools/job-search-system/data/` отдельно от согласованной очистки их записей и зависимостей.
 - Не отправляйте, не публикуйте и не обновляйте внешние системы без explicit external action approval.
 - Не переносите AI suggestions в canonical profile или resume facts без подтверждённого evidence/intake flow.
 - Не используйте UI, skills или Telegram как второй источник истины: все mutations идут через command handlers.
@@ -131,14 +131,38 @@ CLI и shell scripts нужны для повторяемых операций, 
 Без override resolver ищет установленный совместимый Python 3.
 Скрипты проверяют policy и project metadata до запуска CLI/API.
 
-Работайте из корня репозитория:
+Работайте из корня репозитория. Примеры с `source` и функциями `run_*_cli`
+выполняйте в Bash:
 
 ```bash
 cd <playground-root>
 export WORKSPACE_PATH="<scratch-or-user-workspace>/workspace.local.toml"
 ```
 
+Требования к Python принадлежат [pyproject.toml](../pyproject.toml), описание
+настроек — [runtime.example.toml](../config/runtime.example.toml). Установка
+пакета через pip для операторских скриптов не нужна: общий wrapper выбирает
+интерпретатор и настраивает импорт из source tree.
+
+Если локального runtime config ещё нет, создайте его из примера:
+
+```bash
+cp -n tools/job-search-system/config/runtime.example.toml tools/job-search-system/config/runtime.local.toml
+```
+
+В локальной копии замените placeholders в `[paths]` абсолютными путями к БД,
+artifact root внутри JSS `data/` и общему `common/config/sqlite.toml`.
+Не используйте production paths для smoke. Относительные пути разрешаются
+от cwd процесса, а не от каталога TOML. Переменная `CONFIG_PATH` позволяет
+выбрать отдельный локальный конфиг, например для тестовой БД.
+
+Backend не использует API keys и не хранит пароли площадок. AI reasoning
+выполняют skills; credentials их инструментов не нужно переносить в JSS config.
+Для текущего ручного board workflow не нужны browser cookies или board tokens.
+
 `WORKSPACE_PATH` должен указывать на локальный workspace-файл. Его нельзя коммитить, потому что он хранит текущий active candidate context.
+До первого выбора кандидата файл может отсутствовать: команда выбора создаёт
+его и родительский каталог. Само создание workspace не создаёт кандидата.
 
 Runtime config по умолчанию:
 
@@ -165,6 +189,38 @@ tools/job-search-system/scripts/operator/doctor.sh
 
 Что проверяется: runtime config, SQLite, migrations, artifact root, `pdftotext`.
 
+`doctor` проверяет доступность БД и сравнивает записи `schema_migrations` с
+SQL-каталогом исходников. Check `database_schema` возвращает `fail`, если есть
+неприменённые миграции, неизвестные исходникам applied versions, недоступные
+metadata или пустой каталог migrations. В сообщении перечислены pending/unknown
+versions; при любом `fail` команда завершает работу с кодом 1.
+
+Проверка остаётся read-only: она не создаёт БД или metadata и не применяет
+миграции. Отсутствующая до первой инициализации БД даёт `warn`, а не `fail`.
+Соответствие записанных версий каталогу не заменяет полную проверку структуры,
+integrity или внешних ключей. Схема создаётся/обновляется при построении
+candidate/vacancy handlers — через их CLI-команды или запуск API.
+Для первоначальной инициализации без создания кандидата:
+
+```bash
+source tools/job-search-system/scripts/operator/lib.sh
+run_candidate_cli list
+```
+
+Команда выведет список кандидатов; на новой БД он пустой. Перед обновлением
+рабочей схемы сохраните SQLite backup с учётом WAL и отдельно artifacts.
+Для операционного backup используйте private ignored каталог
+`tools/job-search-system/data/backups/migrations/<run>/`: SQLite snapshot через
+backup API и отдельный архив artifact root. Сохраните путь к backup и результат
+проверок в локальном execution journal. Backup содержит персональные данные;
+доступ, хранение и перенос остаются ответственностью оператора.
+
+После миграции проверьте `doctor`, integrity/FK, сохранность прежних записей и
+artifacts, затем системный отчёт. При ошибке остановите дальнейшие mutations и
+сохраните evidence. Восстановление требует остановки всех DB consumers и
+согласованного состояния SQLite/WAL; не копируйте один основной файл поверх
+работающей базы и не перезаписывайте новые изменения автоматическим rollback.
+
 ## Запуск сервисов
 
 Обычная работа через skills может идти через CLI fallback. Для более удобной работы skills и будущего UI можно поднять API-lite:
@@ -178,6 +234,56 @@ tools/job-search-system/scripts/operator/start-api.sh
 ```text
 http://127.0.0.1:8765
 ```
+
+Для приведённых ниже curl-примеров задайте адрес запущенного процесса:
+
+```bash
+export JSS_API_URL="http://127.0.0.1:8765"
+```
+
+При изменении `JSS_API_HOST`/`JSS_API_PORT` для `start-api.sh` задайте тот же
+адрес в `JSS_API_URL`. Эта переменная нужна клиентам и не меняет bind сервера.
+
+API работает в foreground. Для остановки нажмите `Ctrl+C` в его терминале.
+После изменения кода или конфига остановите процесс и запустите тот же script
+снова. Отдельного installer, deploy-копии, daemon или scheduler здесь нет.
+CLI запускается как one-shot и читает source/config при каждом вызове.
+TTL wrapper ограничивает один запуск daily routine; расписание он не создаёт.
+
+### Logs и диагностика
+
+- CLI выводит JSON в stdout, ошибки — в stderr. Отдельный log file не создаётся.
+- API печатает listening status в stdout; ответы и ошибки команд идут в JSON
+  HTTP envelope. HTTP access log отключён; диагностические исключения могут
+  попасть в stderr терминала.
+- Audit events, artifact usage, approvals и quality gates хранятся в SQLite.
+  Это рабочая история, а не временный debug log.
+- Для просмотра используйте API `/system/observability` либо CLI:
+
+```bash
+source tools/job-search-system/scripts/operator/lib.sh
+run_system_cli observability --candidate-id "<candidate_id>"
+```
+
+Путь к audit-файлу TTL wrapper описан в разделе ежедневной рутины. Если нужно
+сохранить terminal output, выбирайте локальный ignored путь и учитывайте, что
+JSON может содержать персональные данные. Запуск API не делает redacted export
+и не создаёт резервную копию данных.
+
+### Ограничения intake и KB query
+
+Это текущие protocol invariants backend, а не дополнительные TOML-параметры:
+
+- Локальные source files: `.txt`, `.md`, `.pdf`, `.docx`; максимум 12 MiB на файл.
+- DOCX: максимум 5 MiB распакованного размера каждого ZIP member.
+- PDF: требуется `pdftotext`; timeout 20 секунд на один вызов извлечения.
+- API ограничивает тело каждого запроса через `api_max_body_bytes`; превышение
+  даёт 413. Это отдельное ограничение, не размер файла в CLI.
+- KB query возвращает максимум 10 результатов; `limit` приводится к диапазону
+  1–10, отсутствующее значение и 0 означают default 5.
+- KB вызывает поиск последовательно для note types `job`, `idea`, `concept`;
+  timeout — 10 секунд на один вызов, до трёх вызовов на запрос. Общего отдельного
+  deadline для этой операции нет.
 
 Правило: API-lite остаётся local/loopback surface. UI, skills и AI не пишут в SQLite напрямую.
 
@@ -345,7 +451,13 @@ tools/job-search-system/data/artifacts/candidates/<candidate-slug>--<candidate-s
 
 Если full mode предлагает добавить новый факт кандидата, этот факт нужно подтвердить через `$jss-candidate-intake`, а не переносить в резюме напрямую.
 
-KB context не является обязательным. Если `[integrations].kb_index_config_path` отсутствует, указывает на несуществующий файл, `kb-index` ещё не построен или недоступен `tools/kb-index/bin/search_kb`, full report строится без KB и возвращает KB status `unavailable`.
+KB context не является обязательным. Если `[integrations].kb_index_config_path`
+не задан, указанный файл не существует или отсутствует binary
+`tools/kb-index/bin/search_kb`, full report строится с KB status `unavailable`.
+Если поиск уже запущен, но завершается с ошибкой, timeout или некорректным JSON,
+команда прерывается. Автоматического fallback для этих ошибок нет. Исправьте KB
+или явно повторите `career-pathing-full --without-kb` через CLI; для API
+`POST /candidates/career-pathing-full` передайте `include_kb: false`.
 
 ### 4. Сгенерировать search playbook
 
@@ -404,7 +516,9 @@ KB evidence retrieval:
 - API: `GET /candidates/resume-kb-evidence`
 - это read-only query, не artifact и не mutation;
 - если `[integrations].kb_index_config_path` не настроен, результат будет `status = unavailable`;
-- поиск ограничен surface terms `job-search` и `hiring`, чтобы не превращать его в общий поиск по vault.
+- к поисковой строке добавляются `job-search` и `hiring`, используются note-type
+  filters `job`, `idea`, `concept`; это тематический запрос, а не строгая
+  изоляция папок или tags в vault;
 - если KB подсказывает полезный, но отсутствующий или слабый candidate signal, результат должен вернуться как `candidate_review_suggestions`;
 - такие suggestions нельзя сразу использовать как факты: сначала спросите пользователя, затем внесите подтверждённое через `$jss-candidate-intake` / confirm flow.
 
@@ -440,7 +554,7 @@ Roast report:
 2. Проверьте, какие роли, источники, компании и версии резюме дают больше applications, responses и interviews.
 3. Пересмотрите noisy scoring: какие high/medium/low решения были неверными.
 4. При необходимости обновите search playbook или career pathing.
-5. Очистите устаревшие локальные generated artifacts через dry-run cleanup.
+5. При необходимости очистите изолированные smoke-данные после dry-run; сохраните рабочие записи и историю внешних действий.
 
 ### 1. Импортировать новые вакансии
 
@@ -562,7 +676,7 @@ Vacancy-specific resume создаётся только если оно дейс
 
 Правила `resume_vacancy`:
 
-- тип и filename prefix всегда `resume_vacancy`, без `rewrite`;
+- artifact type — `resume_vacancy`, filename prefix — `resume-vacancy`, без `rewrite`;
 - на одну вакансию существует один рабочий `resume_vacancy`, повторный запуск перезаписывает его;
 - после acceptance создаётся или перезаписывается `resume_vacancy_final` в `final/`;
 - deterministic skeleton содержит только vacancy tailoring notes и guidance через quality gate / resume roast report; AI rewrite guidance живёт в skills как review notes, а persisted artifact создаётся только через validated command.
@@ -612,11 +726,8 @@ Output:
 Через CLI:
 
 ```bash
-python3 -m job_search.interfaces.cli.system_cli \
-  --config-path "tools/job-search-system/config/runtime.local.toml" \
-  --workspace-path "<workspace.local.toml>" \
-  strategy-report \
-  --candidate-id "<candidate_id>"
+source tools/job-search-system/scripts/operator/lib.sh
+run_system_cli strategy-report --candidate-id "<candidate_id>"
 ```
 
 Через API-lite:
@@ -695,6 +806,10 @@ Output:
 - reconciliation item не создаёт второй lifecycle и не меняет internal state скрыто
 - если reconciliation item требует изменения internal state, используйте отдельную явную command layer операцию
 - quality gate, content acceptance и external action approval не заменяют друг друга
+- для одинаковых candidate/platform/action/artifact/target действует последнее решение external action approval; `rejected` и `revoked` блокируют прежний approval ID
+- отсутствующий `external_target` и пустая строка обозначают одну цель; новые approval records сохраняют пустую строку, старые `NULL` учитываются как та же цель без изменения истории
+- повтор текущего решения без `idempotency_key` возвращает существующую запись; смена решения создаёт новую запись и audit event
+- явный `idempotency_key` обозначает один запрос: для нового решения используйте новый ключ; повтор старого запроса не восстанавливает отменённое разрешение
 
 ### 8. Telegram companion surface
 
@@ -729,8 +844,28 @@ tools/job-search-system/scripts/operator/rename-artifacts.sh --apply
 ```
 
 Команда меняет только filename и `artifacts.storage_path`; candidate folder не переезжает.
+Перед применением команда проверяет все исходные и целевые пути. При ошибке
+операции она откатывает SQLite и уже выполненные перемещения файлов. Если
+восстановить файл не удалось, ошибка содержит пути для ручного восстановления.
 
-Почистить старые candidates/artifacts:
+Очистка изолированных smoke-кандидатов:
+
+`cleanup-artifacts` удаляет всех кандидатов, не указанных через
+`--keep-candidate-id`, вместе с их связанными записями: applications, approvals,
+board actions, touchpoints, interviews и audit history. Команда также удаляет
+не защищённые планом папки artifacts. Это не сборщик временных файлов.
+
+Не используйте эту команду для регулярной очистки рабочих кандидатов или
+истории реальных внешних действий. Такая история и связанные artifacts должны
+сохраняться независимо от полезности черновика для ручного просмотра.
+
+Для smoke-очистки используйте отдельную тестовую БД и artifact root. Перед
+`--apply` проверьте все `delete_candidate_ids` и `delete_artifact_folders`.
+Повторите `--keep-candidate-id` для каждого тестового кандидата, которого нужно
+сохранить. Папки с UUID-only именами, дубликаты неудачных smoke-прогонов и старые
+drafts можно удалять только после проверки, что они принадлежат удаляемым
+тестовым данным и не нужны сохраняемым записям. Имя папки и возраст файла сами
+по себе не доказывают, что данные больше не нужны.
 
 ```bash
 tools/job-search-system/scripts/operator/cleanup-artifacts.sh --keep-candidate-id "<candidate_id>"
@@ -748,6 +883,11 @@ Cleanup output:
 - deleted candidate ids
 - deleted artifact folders
 - before/after counts
+
+`--apply` отклоняет неизвестные `--keep-candidate-id` до удаления данных.
+Dry-run сохраняет их в `missing_keep_candidate_ids` для проверки оператором.
+Обе maintenance-команды создают SQLite backup с учётом подтверждённых данных
+из WAL. Это копия базы; содержимое файлов artifacts в неё не входит.
 
 ## Troubleshooting
 
@@ -803,6 +943,43 @@ PDF ingestion требует `pdftotext`. Проверьте `doctor.sh`; есл
 ### Strategy report не показывает эффективность резюме
 
 Resume effectiveness считается только по `application_resume_attached` usage events. Если отклик был отправлен вручную без application payload через систему, его нельзя корректно связать с конкретной версией резюме.
+
+## Проверка изменений
+
+Из корня репозитория, через совместимый Python из тестового окружения:
+
+```bash
+PYTHONPATH=tools/job-search-system/src:. python3 -m pytest tools/job-search-system/tests -q
+```
+
+Для полного прогона нужен `pytest` в выбранном тестовом окружении. Production
+runtime его не требует. Набор включает unittest-классы и отдельные pytest
+functions для Python resolver в `test_operator_python.py`.
+
+Без pytest можно проверить unittest-часть:
+
+```bash
+python3 -m unittest discover -s tools/job-search-system/tests -q
+```
+
+Это не полный набор: unittest discovery не запускает pytest functions.
+HTTP integration test требует разрешённого локального bind. Если sandbox
+пропустил этот тест, HTTP-проверка остаётся невыполненной до запуска с нужным
+доступом; число прошедших тестов не заменяет её.
+
+Для отдельной проверки smoke checkpoints без рабочего config/БД:
+
+```bash
+bash tools/job-search-system/scripts/smoke/stage1-smoke-run.sh self-test-state
+```
+
+Тесты проверяют механические контракты и поведение на fixtures. После изменения
+документации дополнительно вручную сверяйте команды с CLI/API, limits и failure
+paths с кодом, scope и ссылки — с canonical owners. Этот смысловой проход
+обязателен: проверки наличия headings, статусов и ссылок не доказывают полноту
+плана или актуальность всех утверждений. Для пользовательского journey нужны
+отдельные [core smoke](smoke/stage1-smoke-guide.md) и
+[skills smoke](smoke/stage1-skills-smoke-guide.md).
 
 ## Как проверять, что план не потерял capability
 

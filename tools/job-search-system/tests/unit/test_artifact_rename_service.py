@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import sqlite3
 import sys
 import unittest
+from unittest.mock import patch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -70,6 +72,89 @@ class ArtifactRenameServiceTest(unittest.TestCase):
             "SELECT COUNT(*) AS count FROM audit_events WHERE command_name = 'RenameArtifactFiles'"
         ).fetchone()["count"]
         self.assertEqual(audit_count, 1)
+
+    def test_backup_contains_wal_data_and_original_paths(self) -> None:
+        self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        self.conn.execute("UPDATE candidates SET display_name = 'WAL update'")
+        old_path = self.conn.execute("SELECT storage_path FROM artifacts").fetchone()[0]
+        result = self.service.rename(ArtifactRenameRequest(
+            apply=True, backup_dir=self.root / "backups",
+        ))
+        backup = sqlite3.connect(result["backup_path"])
+        try:
+            self.assertEqual(backup.execute("SELECT display_name FROM candidates").fetchone()[0], "WAL update")
+            self.assertEqual(backup.execute("SELECT storage_path FROM artifacts").fetchone()[0], old_path)
+            self.assertEqual(backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        finally:
+            backup.close()
+
+    def test_conflict_in_second_target_does_not_move_first_file(self) -> None:
+        plans = self._two_file_plan()
+        target = Path(plans[1]["new_path"])
+        target.write_text("existing content", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.service.rename(ArtifactRenameRequest(
+                apply=True, backup_dir=self.root / "backups",
+            ))
+        self._assert_original_files(plans)
+        self.assertEqual(target.read_text(encoding="utf-8"), "existing content")
+
+    def test_mid_batch_filesystem_error_restores_files_and_database(self) -> None:
+        plans = self._two_file_plan()
+        original_rename = Path.rename
+
+        def fail_second(path, target):
+            if str(path) == plans[1]["old_path"]:
+                raise OSError("injected rename failure")
+            return original_rename(path, target)
+
+        with patch.object(Path, "rename", fail_second):
+            with self.assertRaisesRegex(OSError, "injected rename failure"):
+                self.service.rename(ArtifactRenameRequest(
+                    apply=True, backup_dir=self.root / "backups",
+                ))
+        self._assert_original_files(plans)
+
+    def test_database_error_restores_moved_files(self) -> None:
+        plans = self._two_file_plan()
+        with patch("job_search.application.services.artifact_rename_service.AuditRepository.record_event", side_effect=RuntimeError("audit failed")):
+            with self.assertRaisesRegex(RuntimeError, "audit failed"):
+                self.service.rename(ArtifactRenameRequest(
+                    apply=True, backup_dir=self.root / "backups",
+                ))
+        self._assert_original_files(plans)
+
+    def test_interruption_restores_moved_files(self) -> None:
+        plans = self._two_file_plan()
+        with patch(
+            "job_search.application.services.artifact_rename_service."
+            "AuditRepository.record_event",
+            side_effect=KeyboardInterrupt,
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                self.service.rename(ArtifactRenameRequest(
+                    apply=True, backup_dir=self.root / "backups",
+                ))
+        self._assert_original_files(plans)
+
+    def _two_file_plan(self):
+        old = Path(self.conn.execute("SELECT storage_path FROM artifacts").fetchone()[0])
+        second = old.parent / "second.md"
+        second.write_text("second", encoding="utf-8")
+        self.conn.execute(
+            """INSERT INTO artifacts(artifact_id, artifact_type, candidate_id,
+               storage_path, content_hash, created_at) VALUES(?, ?, ?, ?, ?, ?)""",
+            ("second-id", "resume_markdown", "candidate-1", str(second), "second", "2026-01-01"),
+        )
+        return self.service.rename(ArtifactRenameRequest())["renames"]
+
+    def _assert_original_files(self, plans):
+        for plan in plans:
+            self.assertTrue(Path(plan["old_path"]).is_file())
+            stored = self.conn.execute("SELECT storage_path FROM artifacts WHERE artifact_id = ?", (plan["artifact_id"],)).fetchone()[0]
+            self.assertEqual(stored, plan["old_path"])
+        self.assertFalse(Path(plans[0]["new_path"]).exists())
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0], 0)
 
     def _seed_records(self) -> None:
         now = "2026-05-27T00:00:00+00:00"

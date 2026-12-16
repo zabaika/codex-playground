@@ -4,11 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import json
-import shutil
+import sqlite3
 
 from job_search.application.services.artifact_path_service import ArtifactPathService
 from job_search.config import RuntimeSettings
-from job_search.infrastructure.db.connection import load_connection, write_tx
+from job_search.infrastructure.db.connection import backup_database, load_connection, write_tx
 from job_search.infrastructure.repositories.audit_repository import AuditRepository
 
 
@@ -30,31 +30,9 @@ class ArtifactRenameService:
             plans = self._build_plans(conn, candidate_ids)
             backup_path = None
             if request.apply and plans:
-                backup_path = self._backup_database(request.backup_dir)
-                audit = AuditRepository(conn)
-                with write_tx(conn, immediate=True):
-                    for plan in plans:
-                        old_path = Path(str(plan["old_path"]))
-                        new_path = Path(str(plan["new_path"]))
-                        if new_path.exists() and old_path != new_path:
-                            raise ValueError(f"Target artifact path already exists: {new_path}")
-                        if old_path.exists():
-                            new_path.parent.mkdir(parents=True, exist_ok=True)
-                            old_path.rename(new_path)
-                        conn.execute(
-                            "UPDATE artifacts SET storage_path = ? WHERE artifact_id = ?",
-                            (str(new_path), str(plan["artifact_id"])),
-                        )
-                        audit.record_event(
-                            command_name="RenameArtifactFiles",
-                            actor="system",
-                            entity_type="artifact",
-                            entity_id=str(plan["artifact_id"]),
-                            previous_state={"storage_path": str(old_path)},
-                            new_state={"storage_path": str(new_path)},
-                            reason="operator_friendly_artifact_filename",
-                            source="system_cli",
-                        )
+                self._validate_plans(plans)
+                backup_path = self._backup_database(conn, request.backup_dir)
+                self._apply_plans(conn, plans)
             return {
                 "apply": request.apply,
                 "backup_path": str(backup_path) if backup_path else None,
@@ -64,6 +42,59 @@ class ArtifactRenameService:
             }
         finally:
             conn.close()
+
+    def _validate_plans(self, plans: list[dict[str, object]]) -> None:
+        targets: set[Path] = set()
+        for plan in plans:
+            old_path = Path(str(plan["old_path"]))
+            new_path = Path(str(plan["new_path"]))
+            if not old_path.is_file():
+                raise ValueError(f"Source artifact file does not exist: {old_path}")
+            if new_path.exists() or new_path.is_symlink() or new_path in targets:
+                raise ValueError(f"Target artifact path already exists: {new_path}")
+            targets.add(new_path)
+
+    def _apply_plans(self, conn, plans: list[dict[str, object]]) -> None:
+        moved: list[tuple[Path, Path]] = []
+        audit = AuditRepository(conn)
+        try:
+            with write_tx(conn, immediate=True):
+                for plan in plans:
+                    old_path = Path(str(plan["old_path"]))
+                    new_path = Path(str(plan["new_path"]))
+                    if new_path.exists() or new_path.is_symlink():
+                        raise ValueError(f"Target artifact path already exists: {new_path}")
+                    old_path.rename(new_path)
+                    moved.append((old_path, new_path))
+                    conn.execute(
+                        "UPDATE artifacts SET storage_path = ? WHERE artifact_id = ?",
+                        (str(new_path), str(plan["artifact_id"])),
+                    )
+                    audit.record_event(
+                        command_name="RenameArtifactFiles",
+                        actor="system",
+                        entity_type="artifact",
+                        entity_id=str(plan["artifact_id"]),
+                        previous_state={"storage_path": str(old_path)},
+                        new_state={"storage_path": str(new_path)},
+                        reason="operator_friendly_artifact_filename",
+                        source="system_cli",
+                    )
+        except BaseException as exc:
+            recovery_errors: list[str] = []
+            for old_path, new_path in reversed(moved):
+                try:
+                    if old_path.exists() or old_path.is_symlink():
+                        raise OSError(f"Original path is occupied: {old_path}")
+                    new_path.rename(old_path)
+                except OSError as recovery_exc:
+                    recovery_errors.append(f"{new_path} -> {old_path}: {recovery_exc}")
+            if recovery_errors:
+                raise RuntimeError(
+                    "Artifact rename failed; manual file recovery required: "
+                    + "; ".join(recovery_errors)
+                ) from exc
+            raise
 
     def _build_plans(self, conn, candidate_ids: tuple[str, ...]) -> list[dict[str, object]]:
         sql = """
@@ -133,10 +164,10 @@ class ArtifactRenameService:
             return {}
         return parsed if isinstance(parsed, dict) else {}
 
-    def _backup_database(self, backup_dir: Path | None) -> Path:
+    def _backup_database(self, conn: sqlite3.Connection, backup_dir: Path | None) -> Path:
         target_dir = backup_dir or Path("/private/tmp")
         target_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         backup_path = target_dir / f"job_search_before_artifact_rename_{timestamp}.sqlite"
-        shutil.copy2(self._runtime_settings.db_path, backup_path)
+        backup_database(conn, backup_path)
         return backup_path

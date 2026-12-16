@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import sqlite3
 import sys
 import unittest
 
@@ -80,6 +81,41 @@ class ArtifactCleanupServiceTest(unittest.TestCase):
         self.assertTrue((self.artifact_root / "candidates" / "keep-folder").exists())
         self.assertFalse((self.artifact_root / "candidates" / "delete-folder").exists())
         self.assertFalse((self.artifact_root / ".DS_Store").exists())
+
+    def test_apply_rejects_unknown_keep_ids_without_deleting_anything(self) -> None:
+        for keep_ids in (("typo",), ("keep-candidate", "typo")):
+            with self.subTest(keep_ids=keep_ids):
+                with self.assertRaisesRegex(ValueError, "typo"):
+                    self.service.cleanup(ArtifactCleanupRequest(
+                        keep_candidate_ids=keep_ids, apply=True,
+                        backup_dir=self.root / "backups",
+                    ))
+                self.assertEqual(self._count("candidates"), 2)
+                self.assertTrue((self.artifact_root / "candidates" / "delete-folder").exists())
+                self.assertFalse((self.root / "backups").exists())
+
+    def test_dry_run_reports_unknown_keep_ids(self) -> None:
+        result = self.service.cleanup(ArtifactCleanupRequest(
+            keep_candidate_ids=("typo",),
+        ))
+        self.assertEqual(result["missing_keep_candidate_ids"], ["typo"])
+        self.assertEqual(self._count("candidates"), 2)
+
+    def test_backup_contains_committed_wal_data_before_cleanup(self) -> None:
+        self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        self.conn.execute("UPDATE candidates SET display_name = 'WAL update'")
+        result = self.service.cleanup(ArtifactCleanupRequest(
+            keep_candidate_ids=("keep-candidate",), apply=True,
+            backup_dir=self.root / "backups",
+        ))
+        backup = sqlite3.connect(result["backup_path"])
+        try:
+            self.assertEqual(Path(result["backup_path"]).stat().st_mode & 0o777, 0o600)
+            rows = backup.execute("SELECT display_name FROM candidates").fetchall()
+            self.assertEqual(rows, [("WAL update",), ("WAL update",)])
+            self.assertEqual(backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        finally:
+            backup.close()
 
     def _seed_records(self) -> None:
         keep_file = self.artifact_root / "candidates" / "keep-folder" / "sources" / "keep.md"

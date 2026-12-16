@@ -1,263 +1,416 @@
 # Stage 3 Implementation Plan
 
-This document is the single source of truth for remaining work after the closed Stage 1 and Stage 2 non-UI scope.
+## Benefit / cost overview
 
-Coverage audit lives in `docs/capability-coverage.md`. Every capability from `Job/job-search-skills` must either be implemented in backend/API/CLI, implemented as a skill wrapper, or explicitly deferred here.
+Ratings and bounded scopes come from each item's **Pareto** assessment below;
+keep this overview aligned with those assessments. The groups are a qualitative
+reading order, not measured ROI or implementation approval. Triggers, dependencies
+and the Web UI / Telegram gate still apply.
 
-This backlog is a temporary work plan for unresolved work only. After a group or item is implemented, tested, and reflected in `docs/capability-coverage.md`, remove the completed item from this file or rewrite it to only the unresolved remainder.
+| Backlog item | Benefit | Cost |
+| --- | --- | --- |
+| **High benefit / Medium cost — primary operational workflow** | | |
+| [JSS-S3-15 — First UI journey with one supported transition](#15-workflow-ui-and-ui-specific-api-expansion) | High | Medium |
+| **Medium benefit / Medium cost — targeted improvement** | | |
+| [JSS-S3-05 — Reviewed replay set and one scoring correction](#5-vacancy-scoring-queues-reports-and-follow-up-policy) | Medium | Medium |
+| **Medium benefit / High cost — coordinated history and recovery** | | |
+| [JSS-S3-06 — Recoverable artifact content revisions](#6-approval-policy-application-payload-gates-and-artifact-lifecycle) | Medium | High |
+| **Low benefit / Medium cost — defer until a concrete need** | | |
+| [JSS-S3-07 — Structured interview feedback fields](#7-operational-entities-interviews-companies-contacts-and-salary-bands) | Low | Medium |
+| [JSS-S3-08 — One time-window quality trend](#8-observability-and-strategy-feedback) | Low | Medium |
+| [JSS-S3-14 — Read-only Telegram daily actions and reports](#14-telegram-companion-surface) | Low | Medium |
+| **Unproven benefit / High cost — establish the bottleneck first** | | |
+| [JSS-S3-11 — One supervised authenticated board workflow](#11-board-and-external-automation-decisions) | Unknown | High |
+
+This document owns remaining work after the accepted Stage 1 / Stage 2 non-UI
+scope. Implemented capabilities and accepted replacements belong in
+[docs/capability-coverage.md](capability-coverage.md), not in closed backlog groups.
+Group numbers remain stable for existing coverage references; omitted numbers
+have no remaining work. Each active group has a stable item ID. Source IDs below
+resolve to full filenames in the [canonical source index](capability-coverage.md#canonical-sources-audited).
 
 ## How To Use This Plan
 
-Use this loop for every Stage 3 change:
+1. Select the next triggered, bounded proposal below; Web UI group `15` is the
+   next implementation focus. Listing an optional proposal does not authorize it.
+2. Find its capability row in `docs/capability-coverage.md` and the referenced
+   canonical design documents under `Job/job-search-skills/00-10`.
+3. Read the local execution state described below. If it is absent or stale,
+   reconstruct the necessary facts from code and observations; do not infer
+   completion, prior test results or approval from missing records.
+4. Before coding, specify the selected substep here: scope, prerequisites,
+   affected contracts/settings, test scenarios, recovery and completion checks.
+   Implement the smallest complete command/query/API slice; UI, skills and AI
+   must not write SQLite directly.
+5. Run changed-behavior and direct-consumer tests, plus applicable checks from
+   [Rulebook](../../../RULEBOOK.md#13-test-rules). Distinguish isolated fixtures
+   from live integrations and manual semantic checks from mechanical checks.
+6. Update coverage and remove or narrow only the verified completed proposal in
+   this plan. Keep unverified requirements and approved limitations explicit.
+7. Record execution position and results locally under the shared record contract;
+   supported operator behavior belongs in [user-guide.md](user-guide.md).
 
-1. Pick a numbered group from this plan.
-2. Find the corresponding row or rows in `docs/capability-coverage.md`.
-3. Open the source documents from `Job/job-search-skills/00-10` referenced by this plan or the coverage row.
-4. Implement through the existing command/query/API boundary; UI, skills, and AI must not write to SQLite directly.
-5. Add or update tests and smoke/contract coverage for the changed surface.
-6. Update `docs/capability-coverage.md`: move the capability from `explicitly deferred to stage3-backlog.md` to the implemented status that matches the actual surface.
-7. Remove the completed item from this plan or rewrite it to only the remaining unresolved part.
-8. Record the verified implementation fact in `Job/job-search-skills/10-job-search-implementation-journal.md`.
+### Execution Records
 
-Keep responsibilities separated:
+Follow [Implementation Plans and Execution Records](../../../RULEBOOK.md#implementation-plans-and-execution-records).
+For this plan the deterministic record root is
+`tools/job-search-system/data/implementation/stage3-backlog/`:
 
-- `Job/job-search-skills/00-10` defines what the system should do and why.
-- `docs/capability-coverage.md` tracks whether each planned capability is implemented, wrapped by a skill, or deferred.
-- `docs/stage3-backlog.md` tracks only what still needs to be done.
+- `state.md`: current step, plan revision, evidence, unmet checks, blockers,
+  approval scope, uncertain operations, consumed budgets and the next action.
+- `journal.md`: chronological intent, actions, results and conclusions.
+
+Create records when resumable execution begins. They are Git-ignored durable
+working data, not scratch or committed documentation. The local operator owns
+access, backup, retention and transfer to another workstation; transfer these
+records separately from Git when continuity is needed. Routine artifact cleanup
+must preserve them. Do not copy current execution history into the Obsidian
+implementation journal; existing source records remain historical evidence.
+The external `Job/job-search-skills/00-10` documents own design intent.
 
 ## Scope Rules
 
-- Stage 1 and Stage 2 non-UI are treated as closed unless a regression is found.
-- New UI, skills, browser, board, or automation work must use API-lite or new versioned API routes over existing command/query handlers.
-- UI, skills, and AI must not write to SQLite directly.
-- UI-specific API expansion must come with API contract tests before UI code depends on it.
-- External actions remain review-first and require explicit action approval; no hidden automation.
+- Stage 1 / Stage 2 non-UI are closed except for demonstrated regressions.
+- Keep existing generic text intake as the fallback for new platforms; add a
+  platform adapter only for a real repeated format it cannot handle.
+- Keep current matching-rule projections unless concrete needs justify durable
+  versioned rules; no new state store is required merely by this plan.
+- Add UI-required API routes and contract tests before controls depend on them.
+- Keep quality gates, content acceptance and external-action approval separate.
+- Preserve confirmed and uncertain external-action history. Recomputing a result
+  or restoring internal state never authorizes repeating an external action.
+- No unattended submit/send/publish, authenticated scraping, cloud sync or remote
+  multi-user deployment is authorized by this plan.
+- Use [Bounded Improvement and Stopping Policy](../../../RULEBOOK.md#bounded-improvement-and-stopping-policy).
+  Pareto ratings below are qualitative scope judgments, not measured ROI or
+  delivery estimates. `Unknown` marks missing demand or cost evidence.
+
+### Estimate Basis
+
+Benefit means expected value for the current local, single-operator workflow,
+not measured hiring conversion or time saved. Cost includes implementation,
+direct-consumer tests, schema/data migration, failure recovery and maintenance.
+Each rating names its smallest useful scope; it is not an estimate for every
+optional proposal in that group. A broader scope needs a separate reassessment.
+
+The engineering basis is the existing command/API, schema and test surface linked
+below. Aggregate runtime observations belong in the local execution records;
+they do not establish production demand or separate smoke data from real use.
+An old runtime schema or absent tables must not be interpreted as zero feature
+demand. No live platform access, paid model probes or workflow timing measurement
+was needed or performed. Ratings do not approve implementation or change the
+existing Web UI / Telegram order.
 
 ## Implementation Groups
 
-Groups are ordered from lower implementation risk to higher implementation risk. UI is intentionally last.
-
-### 1. Documentation, Contract Hygiene, And Schema Compatibility
-
-Status:
-
-- No remaining backlog items in this group.
-
-### 2. Resume Artifact Quality And Operator Export
-
-Status:
-
-- No remaining backend/API/CLI backlog items in this group.
-- Platform/profile variants moved to group `11` because they depend on future board/profile publishing flows.
-
-### 3. Vacancy Intake Adapters Beyond LinkedIn Text
-
-Status:
-
-- No remaining active backlog items in this group.
-- Generic copied vacancy text is the fallback for new platforms.
-- Add new platform-specific adapters only when a real repeated format appears and generic import is insufficient.
-
-### 4. Candidate Review Backend And Durable Matching Rules
-
-Status:
-
-- No remaining backend/API/CLI backlog items in this group.
-- UI-specific candidate review remains covered by group `15`.
-
 ### 5. Vacancy Scoring, Queues, Reports, And Follow-Up Policy
 
-Backlog:
+**ID:** JSS-S3-05
 
-- Add scoring calibration for weights and thresholds after enough reviewed vacancy batches exist.
-- Add stronger negative-outcome review policy if the current `skip` suppression and `low` downgrade still create noise.
-- Add smarter follow-up logic and `close-by-silence` policy after manual flows prove useful.
-- Add FX-aware cross-currency compensation comparison only if exact-currency matching is insufficient.
-- Add advanced dedupe heuristics only after baseline dedupe failures are observed on real batches.
-- Add additional ranking signals only when concrete false positives/false negatives are collected.
+**Pareto:** Benefit: Medium — Cost: Medium. Scope: a reviewed-label replay set and
+one demonstrated scoring correction, including suppression regressions. Reusing
+the ranker is cheaper than building a new matching model, but collecting labels
+and checking false positives/negatives makes this more than editing constants.
+This estimates the value of making a targeted correction assessable; no actual
+accuracy gain or suitable weight change has been established.
 
-Source docs:
+**Why:** Baseline scoring and dedupe are implemented. Their calibration and
+follow-up policy need real false-positive, false-negative and outcome evidence.
+The [ranker](../src/job_search/application/services/vacancy_ranking_service.py)
+already emits dimensions, dealbreakers and reasons. The
+[daily-action handler](../src/job_search/application/handlers/vacancy_handlers.py)
+already suppresses `skip` and downgrades `low`; feedback labels are not a stored
+command contract. A replay set can start with reviewed fixtures without a new
+feedback database. FX with rate/period policy or cross-key vacancy merges are
+separate High-cost changes because they add data provenance or migration risks;
+follow-up policy adds state/time-boundary checks beyond ranking calibration.
 
-- `Job/job-search-skills/01-job-search-scope-and-skills.md`
-- `Job/job-search-skills/03-job-search-storage-and-state.md`
-- `Job/job-search-skills/04-job-search-artifacts-and-contracts.md`
-- `Job/job-search-skills/06-job-search-rollout.md`
-- `Job/job-search-skills/08-job-search-testing-observability-and-compatibility.md`
+**Proposal:** Choose only a triggered improvement:
+
+- calibrate weights/thresholds after enough reviewed batches;
+- strengthen negative-outcome policy if `skip` suppression and `low` downgrade
+  still create noise;
+- add smarter follow-up and `close-by-silence` after manual flows prove useful;
+- add FX-aware compensation comparison if exact-currency matching is insufficient;
+- improve dedupe after observed baseline failures;
+- add ranking signals only for collected false positives/false negatives.
+
+**Constraints:** Keep scoring deterministic and explainable. Preserve processed
+suppression and explicit material-change review. No FX conversion is implied by
+current same-currency comparisons.
+
+**Trigger:** Reviewed batches demonstrate a specific failure or recurring manual
+work that the selected proposal will address.
+
+**Acceptance:** Reproduce that failure with isolated inputs, verify the selected
+correction and direct consumers, and confirm unchanged candidate isolation,
+processed suppression and absence of external actions. Leave unselected proposals
+here; closing one substep does not close the whole group.
+
+Source docs: `01`, `03`, `04`, `06`, `08`.
 
 ### 6. Approval Policy, Application Payload Gates, And Artifact Lifecycle
 
-Backlog:
+**ID:** JSS-S3-06
 
-- Add stronger artifact versioning, status model, lineage, diffing, and history auditability only when the current artifact registry becomes insufficient.
-- Add richer publication/submission traceability only if manual board actions start requiring more detailed external proof.
+**Pareto:** Benefit: Medium — Cost: High. Scope: recoverable content revision
+history for the artifact types that currently overwrite content. Benefit is
+traceability of the exact reviewed/used bytes, not a new export format. Cost
+includes DB/file consistency, existing artifact references, approval/usage and
+quality consumers, migration/recovery and retention. A read-only lineage view
+would be cheaper, but would not recover content already overwritten.
 
-Source docs:
+**Why:** More detailed artifact history or external proof may become necessary
+when real publication/submission workflows exceed current records.
+The [artifact repository](../src/job_search/infrastructure/repositories/artifact_repository.py)
+stores content hash and a parent link, but initializes version to 1 and updates
+content in place without retaining the prior bytes. Vacancy resume/final and
+roast-report handlers use that update path. Existing approval and usage IDs
+therefore do not provide a complete content revision history. Reusing those
+links reduces discovery work, but preserving their meaning across revisions
+requires coordinated changes. No measured operator delay from this limitation
+has been established, so this is not rated High benefit.
 
-- `Job/job-search-skills/04-job-search-artifacts-and-contracts.md`
-- `Job/job-search-skills/05-job-search-policies-and-guardrails.md`
-- `Job/job-search-skills/08-job-search-testing-observability-and-compatibility.md`
+**Proposal:** Add stronger versioning, status, lineage, diffing and history
+inspection only for a demonstrated registry limitation. Add richer publication/
+submission traceability only when manual board actions require concrete proof.
+
+**Constraints:** Preserve approval separation and external-action history;
+content acceptance or a quality result must never authorize send/publish/submit.
+Any demonstrated permission or data-loss regression remains blocking maintenance;
+it must not be deferred as optional full versioning work.
+
+**Trigger:** A reviewed workflow cannot identify the accepted artifact version,
+its derivation or the recorded external effect using current records.
+
+**Acceptance:** The selected history/proof query is reproducible and links to the
+correct candidate, artifact, approval and target. Tests reject stale or mismatched
+permission and preserve required historical evidence.
+
+Source docs: `04`, `05`, `08`.
 
 ### 7. Operational Entities: Interviews, Companies, Contacts, And Salary Bands
 
-Backlog:
+**ID:** JSS-S3-07
 
-- Add richer interview-round fields only after real interview workflows require them, for example evaluation notes, feedback outcome, preparation checklist links, or panel members.
-- Add normalized `companies` only when repeated company-level matching, analytics, or board reconciliation require more than `canonical_vacancies.company_name`.
-- Add normalized `contacts` only when real recruiter/hiring-manager tracking exceeds touchpoint `contact_name`.
-- Add normalized `salary_bands` only when compensation analytics require more than vacancy salary parsing and candidate compensation preferences.
-- Keep future CRM additions optional and event-driven; do not create empty company/contact/salary records just because a vacancy exists.
+**Pareto:** Benefit: Low — Cost: Medium. Scope: a small set of structured interview
+feedback/preparation fields once free-text notes prove insufficient. Existing
+notes and touchpoint contact names cover the simpler workflow, so expected
+incremental value is currently limited. A migration plus command/API/CLI and
+query tests is a moderate change; normalized company/contact/salary entities
+would be a separate High-cost scope with identity and backfill obligations.
 
-Source docs:
+**Why:** Interview rounds exist. Company names, touchpoint contact names and
+parsed compensation currently cover the simpler CRM scenarios.
+The [interview schema](../src/job_search/infrastructure/migrations/0014_interview_rounds.sql)
+already has type, state, schedule, interviewer and notes. The
+[touchpoint schema](../src/job_search/infrastructure/migrations/0008_touchpoints_and_reminders.sql)
+already records contact name, channel, reply time and notes. No recurring
+structured-field or cross-company/contact tracking need was demonstrated.
+Low benefit is a current priority judgment, not a claim that CRM is never useful.
 
-- `Job/job-search-skills/03-job-search-storage-and-state.md`
-- `Job/job-search-skills/06-job-search-rollout.md`
-- `Job/job-search-skills/07-job-search-ui-architecture.md`
+**Proposal:** Add interview evaluation/feedback, preparation links or panel
+members when required. Normalize `companies`, `contacts` or `salary_bands` only
+when repeated matching, analytics or reconciliation exceeds the current fields.
+
+**Constraints:** Keep additions optional and event-driven. Do not create empty
+CRM records merely because a vacancy exists; keep interview/application
+lifecycles separate.
+
+**Trigger:** Real interview or recruiter/company tracking cannot be represented
+without repeated work or loss of consequential facts.
+
+**Acceptance:** An isolated end-to-end example stores and queries the selected
+facts through command/query/API boundaries, preserves existing records and
+candidate isolation, and does not create unused companion entities.
+
+Source docs: `03`, `06`, `07`.
 
 ### 8. Observability And Strategy Feedback
 
-Backlog:
+**ID:** JSS-S3-08
 
-- Add deeper channel/market conversion analysis after source/channel taxonomy is stable enough.
-- Add richer quality trend analysis over time windows after more quality gate history exists.
-- Add signal-based strategy adjustment reports after real batches produce enough false positives, false negatives, submissions, responses, and interviews.
-- Add deeper resume/position effectiveness analytics only after more recorded outcomes exist, for example time-window comparison, normalized response rate, and controlled comparison between resume versions.
-- Keep future metrics deterministic; AI may summarize already computed signals but must not compute canonical metrics.
+**Pareto:** Benefit: Low — Cost: Medium. Scope: one time-window quality trend
+projection over existing gate timestamps/statuses. It needs no new outcome
+entity, but query boundaries, API/CLI exposure, aggregation and missing-data
+tests still need coordination. Additional conversion dashboards have limited
+current value until attributed outcomes and stable channel/market labels exist.
+Controlled resume comparisons would be a separate High-cost experiment/data
+scope; they cannot be inferred from ordinary report counts.
 
-Source docs:
+**Why:** Richer comparisons need a stable taxonomy and enough observations;
+existing report counts alone do not establish causal resume effectiveness.
+The [report repository](../src/job_search/infrastructure/repositories/observability_repository.py)
+already computes role/company/source conversion, follow-up, gate counts and
+resume/position attribution. Consequently another summary chart largely
+duplicates existing data; a time dimension is a concrete incremental slice.
+Timestamped gate runs support that slice. Channel taxonomy and controlled
+comparison identity do not exist as equivalent canonical report contracts.
 
-- `Job/job-search-skills/08-job-search-testing-observability-and-compatibility.md`
-- `Job/job-search-skills/06-job-search-rollout.md`
+**Proposal:** Add channel/market analysis after taxonomy stabilizes, quality
+trends after gate history grows, or signal-based strategy reports after reviewed
+batches/outcomes exist. Extend resume/position comparisons with time windows,
+normalized response rates or controlled comparisons only when data permits.
 
-### 9. Career Pathing Full Mode
+**Constraints:** Canonical metrics remain deterministic. AI may summarize them,
+but must not manufacture metrics, causality or missing outcomes.
 
-Status:
+**Trigger:** A concrete strategy decision needs a breakdown unavailable in the
+current report and the necessary data has been recorded.
 
-- No remaining backlog items in this group.
+**Acceptance:** Verify the selected calculation against known outcomes and
+independent expected totals, including unknown/missing data. Document its
+limitations and confirm report queries do not mutate workflow state.
 
-### 10. Reconciliation And Board-Side State Sync
-
-Status:
-
-- No remaining backlog items in this group.
+Source docs: `08`, `06`.
 
 ### 11. Board And External Automation Decisions
 
-Backlog:
+**ID:** JSS-S3-11
 
-- Decide separately whether authenticated board reading or browser-assisted flows are worth implementing.
-- Any future browser-assisted work must explicitly define credentials handling, site terms/rate-limit risks, approval boundaries, audit events, and failure modes before implementation.
-- Add supervised publish/update/refresh flows only after the manual board workflow is stable on a target platform.
-- Add platform-specific resume/profile variants, headline/summary variants, and market wording harvest as first-class persisted artifacts only when a concrete board/profile publishing flow needs them.
-- Add platform-specific operator flows for `hh.ru`, `LinkedIn`, and other boards only one platform at a time.
-- Unattended submit/publish/send remains out of scope unless separately approved.
+**Pareto:** Benefit: Unknown — Cost: High. Scope: one supervised authenticated
+read or publish/update workflow on one selected board. Adapter/service reuse
+does not supply credential/session handling, platform-specific access, partial
+external-effect recovery or ongoing compatibility checks. Those costs exist
+even before adding more platforms or unattended execution. Benefit remains
+Unknown until a repeated manual operation and its actual bottleneck are named;
+neither a target-platform access design nor time saved was established here.
 
-Source docs:
+**Why:** Board-specific reading, publishing and persisted profile variants are
+not implemented and require a concrete target-platform workflow.
+The [board service](../src/job_search/application/services/job_board_operations_service.py)
+produces a manual checklist; copied-text adapters and supervised URL seeds are
+already available. Approval/action/reconciliation records can be reused, but no
+JSS authenticated board client or external executor is implemented. A persisted
+profile variant alone can be a Medium-cost local artifact change; it is not a
+reason to rate the authenticated workflow Medium. Verify access conditions for
+the chosen board before proposing implementation; this assessment did not check
+or approve live platform access.
 
-- `Job/job-search-skills/01-job-search-scope-and-skills.md`
-- `Job/job-search-skills/04-job-search-artifacts-and-contracts.md`
-- `Job/job-search-skills/05-job-search-policies-and-guardrails.md`
-- `Job/job-search-skills/06-job-search-rollout.md`
-- `Job/job-search-skills/07-job-search-ui-architecture.md`
+**Proposal:** Decide separately whether authenticated reading or supervised
+browser flows are justified. Add publish/update/refresh one platform at a time
+only after manual flows stabilize. Add persisted resume/profile variants,
+headline/summary variants and market wording harvest only when that flow needs
+them. This applies to `hh.ru`, `LinkedIn` and later boards.
 
-### 12. Skill-Side AI Reasoning
+**Constraints:** Before implementation, define credentials handling, site terms/
+rate-limit risks, approval boundaries, audit, failure recovery and uncertain
+external-effect reconciliation. No unattended submit/publish/send is authorized.
 
-Status:
+**Trigger:** A repeated platform-specific operator workflow has a concrete
+benefit and the owner approves its bounded access/action design.
 
-- No remaining active backlog items in this group.
+**Acceptance:** Isolated failure/permission tests cover the chosen surface. Any
+approved live check records exact target and outcome without hidden repeat
+actions; unresolved effects block replay. Keep unselected platforms deferred.
 
-### 13. Scheduled Jobs And Shared Runtime Extraction
-
-Status:
-
-- No remaining active backlog items in this group.
+Source docs: `01`, `04`, `05`, `06`, `07`.
 
 ### 14. Telegram Companion Surface
 
-Status:
+**ID:** JSS-S3-14
 
-- Deferred until after the first Web UI slice from group `15`.
-- Telegram is a lightweight companion/inbox/control surface, not a replacement for Web UI.
-- Current decision: do not implement Telegram now; proceed to group `15`.
+**Pareto:** Benefit: Low — Cost: Medium. Scope: read-only daily actions/report
+access through the existing Telegram owner, with explicit mode/candidate context.
+The incremental value is mobile convenience while skills already expose these
+queries; no otherwise unmet mobile workflow was demonstrated. Existing transport,
+allowlists and process management can be reused. Mutation confirmations are a
+separate High-cost extension with payload binding, expiry, cancellation and
+replay tests; the whole companion contract is not covered by the Medium rating.
 
-Backlog:
+**Why:** Telegram is a later inbox/control companion, not a second operational
+workspace or owner of job-search state.
+The existing [Telegram bridge](../../../telegram_agent_bot/telegram_agent_bridge.py)
+has allowlists and fixed `/agent`, `/reset` and help/stats routing. It does not
+implement JSS modes, candidate binding or prepared JSS confirmations. The
+[JSS API](../src/job_search/interfaces/api/app.py) already exposes daily actions
+and reports, so read-only reuse needs an adapter and context/output checks,
+not another job-search backend. Keep the Web UI gate despite this reuse option.
 
-- Reuse `telegram_agent_bot` as the preferred owner when Telegram work resumes.
-- Implement explicit mode switching instead of mixing all inputs in one command surface:
-  - `/agent` switches the chat to normal agent mode; plain text goes to the existing agent worker.
-  - `/jss` switches the chat to job-search mode; plain text is interpreted only as job-search intent.
-  - `/mode` shows the current mode.
-  - `/jss_help` shows supported job-search actions.
-  - `/jss_confirm <operation_id>` confirms a pending state-changing action.
-  - `/jss_cancel <operation_id>` cancels a pending action.
-  - `/jss_cancel_all` clears pending job-search operations for the chat/user.
-- Keep `telegram_agent_bot` allowlists and access-control model.
-- Allow plain text in `/agent` mode for advisory work, but do not let it execute job-search shell commands or mutations directly.
-- In `/jss` mode, route only to allowlisted local job-search capabilities:
-  - submit URL or copied vacancy text for local intake
-  - daily actions
-  - read-only reports and metrics
-  - workflow state changes through command handlers
-- Use the simplest reliable pending confirmation storage, preferably Telegram-local runtime state under `telegram_agent_bot/data/`.
-- Keep external actions out of Telegram v1:
-  - no submit
-  - no send
-  - no publish
-  - no profile update
-  - no browser automation
-- Add tests proving Telegram cannot bypass command handlers, approval separation, or external-action guardrails.
+**Proposal:** When resumed, prefer `telegram_agent_bot` and follow the canonical
+[Telegram companion contract](telegram-companion-contract.md). That contract owns
+mode commands, allowlisted capabilities, pending confirmations, runtime storage,
+access control and output rules; do not maintain a second copy here.
 
-Source docs:
+**Constraints:** Follow its gate: deliver the first Web UI slice, or obtain an
+explicit decision based on an operational need that cannot wait. Keep external
+actions and external-action approvals out of Telegram v1. A separate bridge
+requires evidence that reuse creates unsafe coupling.
 
-- `Job/job-search-skills/01-job-search-scope-and-skills.md`
-- `Job/job-search-skills/06-job-search-rollout.md`
+**Trigger:** After the UI slice, a concrete mobile workflow remains unmet; or the
+owner explicitly approves the contract's exception before the UI slice.
+
+**Acceptance:** Verify the chosen commands, chat/user/candidate/payload scoping,
+expiry/cancellation, mode isolation, allowlists and handler-only mutations.
+Tests must prove that Telegram cannot bypass approval or external-action bounds.
+
+Source docs: `01`, `06`; detailed owner linked above.
 
 ### 15. Workflow UI And UI-Specific API Expansion
 
-Why last:
+**ID:** JSS-S3-15
 
-- UI should sit on stable command/query/API contracts, not drive the domain model prematurely.
-- Earlier groups define the state, approvals, queues, review surfaces, and traceability the UI needs.
-- This is the largest productization step.
-- This is now the next implementation focus after deferring Telegram.
-- Web UI is the primary operational workspace; Telegram remains a later companion surface.
+**Pareto:** Benefit: High — Cost: Medium. Scope: the bounded journey below with
+one already-supported explicit vacancy transition. It directly serves the
+agreed primary operational workspace and reuses queue/detail/action handlers.
+Cost still includes a new frontend, local same-origin serving/proxy choice,
+candidate context, loading/error states and interaction/API tests. All minimum
+controls plus advanced screens are a separate High-cost scope; Medium does not
+claim to deliver the whole UI or demonstrate measured adoption/time savings.
 
-Capabilities:
+**Why:** A local UI can expose the already implemented queues, reviews and
+approvals. Advanced screens must not become prerequisites for the first useful
+end-to-end journey.
+The [API routes](../src/job_search/interfaces/api/app.py) already cover vacancy
+list/detail, rank, daily actions, shortlist, stage and processed changes. This
+supports the bounded journey without a new domain store. General vacancy flag
+changes and a standalone application-state transition are not exposed as UI
+commands; those controls need handlers and tests before use. The
+[HTTP server](../src/job_search/interfaces/api/server.py) has no static UI serving
+or CORS response layer, so a separate frontend origin is not ready to fetch it
+without an explicit integration choice. Runtime schema readiness, backup and
+fixture migration checks are prerequisites, not evidence supplied by UI mocks.
 
-- Create a local UI prototype over API-lite; do not call repositories, SQLite, or CLI commands from UI code.
-- Use Build Web Apps for the first UI implementation pass.
-- Add UI-needed read routes as versioned API endpoints with contract tests before UI code depends on them.
-- Start with read/review/approve flows before adding any external-action surfaces.
-- Keep the UI local-first and loopback-only unless a separate deployment/security design is approved.
+**Proposal:** Start with a local prototype over API-lite and a bounded journey:
+read new/review vacancies and daily actions, inspect a vacancy, make an explicit
+supported transition, then read the updated projection.
 
-Minimum UI slice:
+Minimum slice requirements:
 
-- queue view for new/review vacancies
-- daily action view for follow-ups, review items, interview reminders, and reconciliation items
-- quick manual transitions for vacancy workflow stage, vacancy flags, application state, and touchpoint state
-- projections/query views for queues and daily actions
+- new/review vacancy queue;
+- daily actions for follow-ups, reviews, interviews and reconciliation;
+- quick manual transitions for vacancy stage/flags, application and touchpoint
+  state; expose missing handlers/routes with contract tests before enabling the
+  corresponding controls;
+- queue/daily-action query projections.
 
-Advanced UI slice:
+Advanced requirements, retained for later bounded steps:
 
-- full vacancy workspace over the state machine
-- application board with fast status updates
-- touchpoint timeline by vacancy, application, and contact
-- reminder center and follow-up planner
-- reconciliation review screen for board/internal drift
-- interview rounds screen
-- filters, bulk actions, and saved views for operational queues
-- artifact usage drill-down showing which resume/message artifact was used in which application or touchpoint
-- candidate-source conflict review screen
-- artifact acceptance and external action approval screens
+- full vacancy workspace and application board;
+- vacancy/application/contact touchpoint timeline;
+- reminder center and follow-up planner;
+- reconciliation and interview-round screens;
+- filters, bulk actions and saved views;
+- artifact-usage drill-down by resume/message/application/touchpoint;
+- candidate-source conflict review;
+- artifact acceptance and external-action approval screens.
 
-Source docs:
+**Constraints:** Read/review/approve before external-action surfaces. UI calls
+versioned API contracts, never repositories, SQLite or CLI. Keep loopback-only
+unless a separate deployment/security design is approved. Select available UI
+tooling for the first prototype when implementation begins. Keep the existing
+canonical domain model.
 
-- `Job/job-search-skills/02-job-search-core-architecture.md`
-- `Job/job-search-skills/03-job-search-storage-and-state.md`
-- `Job/job-search-skills/04-job-search-artifacts-and-contracts.md`
-- `Job/job-search-skills/05-job-search-policies-and-guardrails.md`
-- `Job/job-search-skills/06-job-search-rollout.md`
-- `Job/job-search-skills/07-job-search-ui-architecture.md`
-- `Job/job-search-skills/08-job-search-testing-observability-and-compatibility.md`
+**Trigger:** This is the next implementation focus; implementation still needs a
+bounded selected step with API inventory, fixtures, recovery and checks.
+
+**Acceptance:** Demonstrate the bounded journey against isolated API fixtures
+and perform a manual interaction/accessibility/error-state review. Verify direct
+API consumers and rejection of unauthorized mutations. Close each selected step
+only after its criteria pass; keep unmet minimum and advanced requirements here
+until delivered or explicitly rescoped by the owner.
+
+Source docs: `02`, `03`, `04`, `05`, `06`, `07`, `08`.
 
 ## ChatGPT UI Handoff Guidance
 
@@ -285,23 +438,14 @@ Add repeatable handoff docs only if operator workflow needs stable links between
 
 ## Artifact Retention Guidance
 
-Runtime artifacts under `tools/job-search-system/data/artifacts/` are generated local data and are ignored by git.
+Runtime artifacts are Git-ignored working data, not disposable caches. Preserve
+working candidate records, artifacts and confirmed or uncertain external-action
+history independently of smoke/debug needs.
 
-Keep only artifacts that are still useful for manual inspection:
+The canonical cleanup procedure and its deletion scope live in
+[user-guide.md, Maintenance](user-guide.md#9-maintenance). Use that procedure only
+for isolated test data; a reset database, old filename or lack of current manual
+inspection does not establish that an artifact or its history can be discarded.
 
-- the latest successful smoke run candidate folders with human-readable slugs
-- the latest Candidate A and Candidate B `sources/` used for smoke debugging
-- the latest generated `drafts/` needed to inspect resume quality warnings or application payload output
-- any artifact id that is referenced by the current SQLite database you plan to keep
-
-Use `job-search-system cleanup-artifacts` for repeatable cleanup instead of ad hoc SQL plus manual folder deletion. Run it without `--apply` first, inspect `delete_candidate_ids` and `delete_artifact_folders`, then rerun with `--apply`.
-
-Operator workflow and artifact naming rules live in `docs/user-guide.md`.
-
-Everything else can be deleted as local generated data, especially:
-
-- old UUID-only candidate folders from earlier prototype runs
-- duplicate smoke candidate folders from failed or superseded runs
-- `.DS_Store` files
-- artifacts whose database was already reset or discarded
-- drafts that are not needed for current quality-gate/debug inspection
+Keep the latest useful smoke sources, drafts and candidate folders for debugging,
+and retain every dependency needed by the records and artifacts you keep.

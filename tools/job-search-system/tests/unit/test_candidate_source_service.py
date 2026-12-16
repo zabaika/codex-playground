@@ -44,6 +44,22 @@ class CandidateSourceServiceTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "DOCX member is too large"):
             self.service._read_local_file(path)
 
+    def test_docx_preserves_spaces_breaks_tabs_and_inline_formatting(self) -> None:
+        path = self.root / "formatted.docx"
+        xml = (
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:p><w:r><w:t xml:space="preserve">Senior </w:t></w:r>'
+            '<w:r><w:t>Engi</w:t></w:r><w:r><w:t>neer</w:t></w:r>'
+            '<w:r><w:br/><w:t>R&amp;D</w:t><w:tab/><w:t>Python</w:t>'
+            '<w:cr/><w:t>Next line</w:t></w:r></w:p></w:document>'
+        )
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("word/document.xml", xml)
+        self.assertEqual(
+            self.service._read_local_file(path),
+            "Senior Engineer\nR&D\tPython\nNext line",
+        )
+
     def test_reads_docx_without_xml_parser(self) -> None:
         path = self.root / "resume.docx"
         xml = (

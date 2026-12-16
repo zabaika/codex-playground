@@ -121,6 +121,7 @@ class SystemStatusService:
             self._path_check("migrations_dir", self._migrations_dir, expected="dir"),
             self._pdftotext_check(),
             self._db_check(),
+            self._schema_check(),
         ]
         if self._runtime_settings.api_allow_local_file_sources:
             checks.append(
@@ -158,6 +159,44 @@ class SystemStatusService:
         except sqlite3.Error as exc:
             return SystemCheck(name="database", status="fail", message=str(exc))
         return SystemCheck(name="database", status="ok", message=str(self._runtime_settings.db_path))
+
+    def _schema_check(self) -> SystemCheck:
+        expected = {path.stem for path in self._migrations_dir.glob("*.sql")}
+        if not expected:
+            return SystemCheck(
+                name="database_schema", status="fail",
+                message="No schema migrations found in the source catalog",
+            )
+        if not self._runtime_settings.db_path.exists():
+            return SystemCheck(
+                name="database_schema", status="warn",
+                message="Database does not exist yet; schema is not initialized",
+            )
+        try:
+            with closing(self._readonly_connection()) as conn:
+                applied = {
+                    str(row[0]) for row in conn.execute(
+                        "SELECT version FROM schema_migrations"
+                    )
+                }
+        except sqlite3.Error as exc:
+            return SystemCheck(
+                name="database_schema", status="fail",
+                message=f"Cannot read schema_migrations: {exc}",
+            )
+        pending = sorted(expected - applied)
+        unknown = sorted(applied - expected)
+        problems = []
+        if pending:
+            problems.append("Pending migrations: " + ", ".join(pending))
+        if unknown:
+            problems.append("Unknown applied migrations: " + ", ".join(unknown))
+        return SystemCheck(
+            name="database_schema",
+            status="fail" if problems else "ok",
+            message="; ".join(problems) if problems
+            else f"All {len(expected)} schema migrations are applied",
+        )
 
     def _database_summary(self) -> dict[str, object]:
         if not self._runtime_settings.db_path.exists():

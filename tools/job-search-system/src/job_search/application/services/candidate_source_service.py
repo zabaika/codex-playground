@@ -32,9 +32,10 @@ class CandidateSourceService:
     MAX_DOCX_MEMBER_BYTES = 5 * 1024 * 1024
     PDF_READ_TIMEOUT_SECONDS = 20
     _DOCX_PARAGRAPH_RE = re.compile(r"<w:p\b[^>]*>(.*?)</w:p>", re.DOTALL)
-    _DOCX_TEXT_RE = re.compile(r"<w:t\b[^>]*>(.*?)</w:t>", re.DOTALL)
-    _DOCX_BREAK_RE = re.compile(r"<w:br\b[^>]*/>")
-    _DOCX_TAB_RE = re.compile(r"<w:tab\b[^>]*/>")
+    _DOCX_TOKEN_RE = re.compile(
+        r"<w:t\b[^>]*>(.*?)</w:t>|<w:(br|cr|tab)\b[^>]*/>",
+        re.DOTALL,
+    )
 
     def __init__(self, artifact_repository: ArtifactRepository, artifact_root: Path) -> None:
         self._artifact_repository = artifact_repository
@@ -200,10 +201,14 @@ class CandidateSourceService:
         paragraphs: list[str] = []
         for paragraph_match in self._DOCX_PARAGRAPH_RE.finditer(xml_text):
             paragraph_xml = paragraph_match.group(1)
-            paragraph_xml = self._DOCX_BREAK_RE.sub("\n", paragraph_xml)
-            paragraph_xml = self._DOCX_TAB_RE.sub("\t", paragraph_xml)
-            parts = [html.unescape(fragment.strip()) for fragment in self._DOCX_TEXT_RE.findall(paragraph_xml)]
-            paragraph_text = "".join(part for part in parts if part)
+            parts = []
+            for token in self._DOCX_TOKEN_RE.finditer(paragraph_xml):
+                text, separator = token.groups()
+                parts.append(
+                    html.unescape(text) if text is not None
+                    else "\t" if separator == "tab" else "\n"
+                )
+            paragraph_text = "".join(parts)
             if paragraph_text:
                 paragraphs.append(paragraph_text)
         return "\n".join(paragraphs).strip()

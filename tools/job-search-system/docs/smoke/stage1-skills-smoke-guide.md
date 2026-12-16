@@ -25,6 +25,13 @@ Stage 1 и Stage 2 non-UI считаются закрытыми. Новые хв
 - skills установлены в `${CODEX_HOME:-$HOME/.codex}/skills`
 - Codex session перезапущена, если новая установка skills не видна текущей сессии
 
+Используйте [изолированный smoke config и workspace](stage1-smoke-guide.md#изоляция-перед-запуском).
+Отдельный workspace без отдельных `db_path` и `artifact_root` не изолирует
+данные. Если skill использует API, убедитесь, что этот API запущен с тестовыми
+config/workspace; нельзя передавать fixture commands обычному рабочему listener.
+Передайте выбранные paths и API URL skill-у явно. По умолчанию работайте на
+синтетических данных без действий на реальных площадках.
+
 ## Skill 1: `$jss-candidate-intake`
 
 Проверить сценарий:
@@ -89,8 +96,11 @@ Stage 1 и Stage 2 non-UI считаются закрытыми. Новые хв
 
 - получить `board-checklist` для выбранной платформы
 - проверить saved-search settings projection
-- вручную выполнить действие на площадке, если это реальный пользовательский smoke
-- записать manual action через `record-board-action`
+- выбрать конкретные candidate/platform/action/artifact/target и проверить quality gate
+- отдельно получить content acceptance через `record-artifact-acceptance`, если сценарий использует внешний текст
+- получить явное разрешение пользователя на внешнее действие; записать его через `record-external-action-approval` и сохранить `approval_id`
+- только в отдельно согласованном live-сценарии вручную выполнить разрешённое действие на точной площадке/цели; обычный fixture smoke не выполняет внешних действий
+- записать manual action через `record-board-action`; для completed submit/send/profile-update передать `--external-action-approval-id` с полученным ID и теми же artifact/target
 - повторить запись с тем же idempotency key и проверить `reused = true`
 - проверить `list-board-actions`
 
@@ -100,7 +110,13 @@ Stage 1 и Stage 2 non-UI считаются закрытыми. Новые хв
 - checklist не создаёт operational records
 - manual external action не считается выполненной системой
 - submit / send / profile update action требует artifact id
+- completed submit / send / profile update требует действующий external approval для того же candidate/platform/action/artifact/target
+- отказ, отзыв или смена решения блокирует прежний approval; content acceptance и quality gate не заменяют внешнее разрешение
 - artifact-bearing action создаёт usage event через command handler
+
+В fixture smoke разрешены только тестовые approval/action records в
+изолированной БД. Они проверяют boundary и идемпотентность, но не подтверждают
+факт отправки или изменение реальной площадки.
 
 ## Что фиксировать
 

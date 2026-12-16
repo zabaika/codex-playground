@@ -11,4 +11,13 @@ def load_connection(db_path: Path, sqlite_config_path: Path) -> sqlite3.Connecti
     return connect_sqlite(db_path, config=config)
 
 
-__all__ = ["close_quietly", "load_connection", "write_tx"]
+def backup_database(conn: sqlite3.Connection, backup_path: Path) -> None:
+    backup_path.touch(mode=0o600, exist_ok=False)
+    destination = sqlite3.connect(backup_path)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+
+
+__all__ = ["backup_database", "close_quietly", "load_connection", "write_tx"]

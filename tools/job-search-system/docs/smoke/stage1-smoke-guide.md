@@ -24,6 +24,39 @@ Smoke-runner нужен для повторяемой ручной провер�
 - Человеческие заметки и findings хранятся в `run-log.md`.
 - Машинное состояние хранится в `KIT_ROOT/.state/checkpoints.json`.
 
+Это состояние тестового прогона, а не журнал реализации Stage 3. Для execution
+records инженерного плана действует [владелец плана](../stage3-backlog.md#execution-records).
+
+## Изоляция перед запуском
+
+По умолчанию runner использует `tools/job-search-system/config/runtime.local.toml`.
+Само размещение kit в `scratch/` не изолирует БД. До запуска задайте отдельный
+`CONFIG_PATH` с тестовыми `db_path` и `artifact_root`, а также отдельный workspace.
+Не используйте рабочую БД, artifact root или active candidate context.
+
+Из корня репозитория подготовьте пути:
+
+```bash
+export KIT_ROOT="$PWD/scratch/job-search-smoke-kit/stage1"
+mkdir -p "$KIT_ROOT"
+cp -n tools/job-search-system/config/runtime.example.toml "$KIT_ROOT/runtime.local.toml"
+export CONFIG_PATH="$KIT_ROOT/runtime.local.toml"
+export WORKSPACE_PATH="$KIT_ROOT/workspace.local.toml"
+```
+
+До запуска отредактируйте `[paths]` в конфиге: БД и artifacts должны указывать
+внутрь этого kit, например `<absolute-kit-root>/data/smoke.sqlite` и
+`<absolute-kit-root>/data/artifacts`; SQLite policy — на общий
+`<absolute-playground-root>/common/config/sqlite.toml`. Проверяйте эти три пути
+и выбранный workspace перед возобновлением прогона. Workspace может отсутствовать
+до первого выбора кандидата.
+
+По умолчанию используйте синтетические sources/batches. Runner автоматически
+подтверждает drafts, создаёт applications и тестовые touchpoints со статусом
+`sent`; это fixtures, а не доказательство реального отправления. Он не отправляет
+сообщения или отклики. Проверка на персональных данных или реальных внешних
+действиях требует отдельного согласованного acceptance-сценария.
+
 ## Artifact paths
 
 Runtime artifacts сохраняются внутри `data/artifacts/`.
@@ -35,7 +68,11 @@ Runtime artifacts сохраняются внутри `data/artifacts/`.
 - `imports/` или `batches/` для raw import snapshots
 - `exports/` для review packages или UI/API export bundles
 
-Папки кандидатов именуются человекочитаемо, но стабильно: латинский slug ФИО плюс короткий id, например `example-candidate--94f574e8`. Чистое ФИО не используется, чтобы избежать коллизий и поломок при переименовании кандидата.
+Папки кандидатов используют латинский slug имени плюс короткий id, например
+`example-candidate--94f574e8`. Каноническая идентичность — полный id в SQLite.
+При изменении имени новые artifacts могут попасть в папку с другим slug;
+существующие storage paths автоматически не переезжают. Не определяйте
+принадлежность и полноту artifacts только по имени папки.
 
 ## Рекомендуемая структура
 
@@ -81,7 +118,10 @@ export CHECKLIST_PATH="$HOME/Obsidian/Job/job-search-skills/09-job-search-stage1
 
 ## Подготовка candidate intake
 
-Личные данные, резюме, выгрузки LinkedIn и локальные результаты smoke-прогона должны оставаться в `scratch/`, а не в репозитории. Раннер ожидает не конкретные персональные данные, а набор источников с разными ролями.
+Sources, batches и результаты тестового прогона остаются в ignored kit под
+`scratch/`. Изолированный runtime config должен сохранять туда же тестовые
+artifacts. Раннер ожидает набор источников с разными ролями, а не конкретные
+персональные данные.
 
 Поддерживаемые форматы источников: `.txt`, `.md`, `.pdf`, `.docx`. Для PDF нужен доступный в системе `pdftotext`; иначе PDF-источник нужно предварительно сохранить как текст или markdown.
 
@@ -194,7 +234,15 @@ export CHECKLIST_PATH="$HOME/Obsidian/Job/job-search-skills/09-job-search-stage1
 - новый обязательный стек
 - другой scope роли
 
-Ключевое отличие: такая вакансия не должна возвращаться как новая. Она должна попасть в review path как materially changed processed vacancy.
+Для baseline smoke сохраните нормализованные title, company и location из
+первого batch неизменными. Меняйте salary, требования, seniority или work model
+в `raw_text`: тогда dedupe key останется тем же, а content hash изменится.
+Изменение title или location меняет dedupe key и может создать новую canonical
+vacancy — распознавание такой связи не входит в baseline dedupe.
+
+Повтор с изменённым content hash помечает processed vacancy для review;
+отдельного semantic threshold «существенности» сейчас нет. В этом сценарии она
+остаётся processed и не возвращается в `new`.
 
 ### `vacancies/candidate-b-batch-01.json`
 
@@ -234,6 +282,11 @@ cd /path/to/kit
 ./smoke-run.sh --redo-from 8
 ./smoke-run.sh reset
 ```
+
+`reset` удаляет checkpoints и промежуточные outputs, но не удаляет кандидатов,
+БД, artifacts или `run-log.md`. Повтор полного сценария может создать новые
+тестовые сущности. Для чистого прогона выбирайте новый изолированный kit/config;
+не считайте reset откатом persisted state или внешних действий.
 
 ## Правила resume/skip
 

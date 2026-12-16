@@ -1082,6 +1082,143 @@ class VacancyCoreIntegrationTest(unittest.TestCase):
         self.assertEqual(updated["round_state"], "completed")
         self.assertNotIn("interview_round_due", {item["action_type"] for item in actions_after})
 
+    def test_external_approval_decisions_can_change_and_stale_ids_are_rejected(self) -> None:
+        source = self.candidate_handlers.register_candidate_source(
+            RegisterCandidateSource(
+                candidate_id=self.candidate_id, source_kind="profile",
+                source_origin="text", content_text="Profile content",
+            )
+        )
+        target = dict(
+            candidate_id=self.candidate_id, platform="linkedin",
+            action_type="profile_updated", artifact_id=source["artifact_id"],
+            external_target="profile",
+        )
+        approvals = []
+        for state in ("approved", "rejected", "approved", "revoked", "approved"):
+            result = self.handlers.record_external_action_approval(
+                RecordExternalActionApproval(**target, approval_state=state)
+            )
+            self.assertFalse(result["reused"])
+            self.assertEqual(result["approval"]["approval_state"], state)
+            repeated = self.handlers.record_external_action_approval(
+                RecordExternalActionApproval(**target, approval_state=state)
+            )
+            self.assertTrue(repeated["reused"])
+            self.assertEqual(repeated["approval"]["approval_id"], result["approval"]["approval_id"])
+            for old_approval_id in approvals:
+                with self.assertRaises(PermissionError):
+                    self.handlers.record_manual_board_action(RecordManualBoardAction(
+                        **target, external_action_approval_id=old_approval_id,
+                    ))
+            approvals.append(result["approval"]["approval_id"])
+        self.assertEqual(len(set(approvals)), 5)
+        logged = self.handlers.record_manual_board_action(RecordManualBoardAction(
+            **target, external_action_approval_id=approvals[-1],
+        ))
+        self.assertEqual(logged["board_action"]["external_action_approval_id"], approvals[-1])
+
+    def test_empty_external_targets_share_approval_and_revocation_scope(self) -> None:
+        source = self.candidate_handlers.register_candidate_source(
+            RegisterCandidateSource(
+                candidate_id=self.candidate_id, source_kind="profile",
+                source_origin="text", content_text="Profile content",
+            )
+        )
+        for approved_target, revoked_target in ((None, ""), ("", None)):
+            with self.subTest(approved_target=approved_target):
+                target = dict(
+                    candidate_id=self.candidate_id, platform="linkedin",
+                    action_type="profile_updated", artifact_id=source["artifact_id"],
+                )
+                approved = self.handlers.record_external_action_approval(
+                    RecordExternalActionApproval(
+                        **target, external_target=approved_target,
+                    )
+                )["approval"]
+                repeated = self.handlers.record_external_action_approval(
+                    RecordExternalActionApproval(
+                        **target, external_target=revoked_target,
+                    )
+                )
+                self.assertTrue(repeated["reused"])
+                self.assertEqual(repeated["approval"]["approval_id"], approved["approval_id"])
+                self.assertEqual(approved["external_target"], "")
+                stored_target = self.conn.execute(
+                    "SELECT external_target FROM approval_records WHERE approval_id = ?",
+                    (approved["approval_id"],),
+                ).fetchone()[0]
+                self.assertEqual(stored_target, "")
+                # Simulate both historical representations in persisted rows.
+                self.conn.execute(
+                    "UPDATE approval_records SET external_target = ? WHERE approval_id = ?",
+                    (approved_target, approved["approval_id"]),
+                )
+                replay = self.handlers.record_external_action_approval(
+                    RecordExternalActionApproval(
+                        **target, external_target=revoked_target,
+                        idempotency_key=approved["idempotency_key"],
+                    )
+                )
+                self.assertTrue(replay["reused"])
+                revoked = self.handlers.record_external_action_approval(
+                    RecordExternalActionApproval(
+                        **target, external_target=revoked_target,
+                        approval_state="revoked",
+                    )
+                )["approval"]
+                self.conn.execute(
+                    "UPDATE approval_records SET external_target = ? WHERE approval_id = ?",
+                    (revoked_target, revoked["approval_id"]),
+                )
+                replay = self.handlers.record_external_action_approval(
+                    RecordExternalActionApproval(
+                        **target, external_target=revoked_target,
+                        idempotency_key=approved["idempotency_key"],
+                    )
+                )
+                self.assertTrue(replay["reused"])
+                for action_target in (None, ""):
+                    with self.assertRaises(PermissionError):
+                        self.handlers.record_manual_board_action(RecordManualBoardAction(
+                            **target, external_target=action_target,
+                            external_action_approval_id=approved["approval_id"],
+                        ))
+
+    def test_revoking_empty_target_preserves_approval_for_another_target(self) -> None:
+        source = self.candidate_handlers.register_candidate_source(
+            RegisterCandidateSource(
+                candidate_id=self.candidate_id, source_kind="profile",
+                source_origin="text", content_text="Profile content",
+            )
+        )
+        target = dict(
+            candidate_id=self.candidate_id, platform="linkedin",
+            action_type="profile_updated", artifact_id=source["artifact_id"],
+        )
+        approved = self.handlers.record_external_action_approval(
+            RecordExternalActionApproval(**target, external_target="profile-A")
+        )["approval"]
+        self.handlers.record_external_action_approval(
+            RecordExternalActionApproval(**target, external_target=None, approval_state="revoked")
+        )
+        logged = self.handlers.record_manual_board_action(RecordManualBoardAction(
+            **target, external_target="profile-A",
+            external_action_approval_id=approved["approval_id"],
+        ))
+        self.assertEqual(logged["board_action"]["action_state"], "completed")
+
+    def test_external_approval_key_cannot_reuse_a_different_decision(self) -> None:
+        target = dict(
+            candidate_id=self.candidate_id, platform="linkedin",
+            action_type="saved_search_configured", idempotency_key="decision",
+        )
+        self.handlers.record_external_action_approval(RecordExternalActionApproval(**target))
+        with self.assertRaisesRegex(ValueError, "idempotency_key"):
+            self.handlers.record_external_action_approval(RecordExternalActionApproval(
+                **target, approval_state="rejected",
+            ))
+
     def test_manual_board_action_records_usage_and_is_idempotent(self) -> None:
         self.candidate_handlers.register_candidate_source(
             RegisterCandidateSource(
