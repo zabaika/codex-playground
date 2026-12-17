@@ -147,7 +147,7 @@ Keep documentation split by responsibility:
 
 #### Prefer Established Solutions
 
-- before designing a custom mechanism, check existing project capabilities, native platform tools, and maintained solutions for the required behavior
+- before designing a new mechanism, inspect the nearest working project equivalent, including its implementation, consumers and relevant checks; reuse or extend it when it meets the requirement; introduce a separate mechanism only for a concrete gap; keep this inspection proportional to the task, and check native platform tools and maintained solutions when no suitable project equivalent exists
 - when an optional capability fails, consider supported disabling or an already permitted simplification before repairing or replacing it; preserve mandatory behavior, obtaining scope approval when the simpler option would change the agreed contract
 - prefer the suitable option with the lowest operational and maintenance burden; assess required behavior, security, compatibility, cost, reliability, updates and recovery rather than code size alone
 - for service installation and lifecycle management, prefer supported package managers, service managers and declarative configuration over custom installers, manually managed binaries or duplicate lifecycle logic
@@ -164,6 +164,7 @@ Keep documentation split by responsibility:
 - do not opportunistically improve adjacent code, comments, naming, or formatting
 - do not refactor unrelated code just because you noticed a better shape
 - match the existing local style unless the user asked for a broader cleanup
+- when changing one aspect of an artifact or system, preserve other aspects outside the requested scope; change them only when necessary to achieve the requested outcome, explain the dependency and keep coupled changes minimal
 - if you notice unrelated dead code or debt, mention it separately; do not remove it unasked
 - remove imports, variables, functions, or files only when your own change made them unused
 - do not treat pre-existing dead code as part of your cleanup budget unless the user explicitly asked for it
@@ -842,8 +843,23 @@ Choose verification by the meaning and impact of the change, not its file extens
 Before adding or relocating engineering documentation, name the operator action or recurring agent decision it supports. Use its existing canonical owner and update or merge the explanation there. Internal changes do not require new README or AGENTS text while their documented contracts remain accurate. Keep execution history in local execution records, following the contract below; operational guidance owns the implemented system.
 
 In setup and operational documentation, describe supported behavior, configuration,
-operator procedures, recovery and material limitations. Keep run-specific results,
-attempt histories and temporary progress in local execution records.
+operator procedures, recovery and material limitations.
+
+Keep maintained documentation focused on requirements, decisions, supported
+behavior and reusable procedures. Store task-specific progress, execution
+history and results in designated execution records.
+
+Transfer findings into maintained documentation as lasting guidance under
+its existing canonical owner. Include execution-specific details only when
+needed to identify an artifact, explain a maintained decision, or perform
+a documented operation, verification or recovery step. State their purpose
+and omit unrelated task history.
+
+Before handing off changed documentation, including intermediate drafts, read changed
+sections in context and new documents in full. Check their operational purpose,
+duplication, accuracy and separation from execution history. Preserve required evidence
+before relocating history and verify affected links. Repeat only checks affected by
+later edits.
 
 Include an exact date, version, hash, run ID or artifact path only when it supports
 identification, verification, recovery or safe cleanup; make that operational purpose
@@ -857,10 +873,10 @@ retain reusable constraints and recovery instructions under their canonical owne
 - Implementation plans own goals, scope, accepted decisions, dependencies, executable steps, recovery and acceptance criteria. Update affected requirements in place when decisions change. Keep plans self-contained for reuse without local execution records.
 - Execution records belong under the project's Git-ignored `data/implementation/<plan-file-stem>/`: `state.md` owns the current execution position; `journal.md` owns chronological history. A project may define another deterministic mapping in AGENTS.md. Do not create a separate active index or evidence directory by default.
 - Create execution records when resumable execution begins, or when migrating existing history; drafting a plan alone does not require them. Small self-contained tasks do not require a separate plan or journal.
-- State records the plan path and relevant revision, current step, last verified result, unmet checks, blockers, approvals and their scope, consumed attempt budgets, uncertain external operations and identifiers, and the exact next action. Update it after material progress and before interruption. Read it on resume, compare it with current code/configuration and reconcile drift before dependent actions.
+- State records the plan path and relevant revision, current step, last verified result, unmet checks, blockers, approvals and their scope, consumed attempt budgets, uncertain external operations and identifiers, and the exact next action. Update it after material progress and before interruption. Update current execution facts in place. Move superseded execution facts to the journal when needed for continuity; do not accumulate obsolete statuses or next actions in state. Read it on resume, compare it with current code/configuration and reconcile drift before dependent actions.
 - Journal entries record intent, action, result and conclusion, including failures, denials, cancellation and uncertain outcomes. Keep necessary evidence excerpts and references there, without secret values. Record consequential external intent/identity before execution and reconcile uncertain effects before replay.
 - Requirements belong in the plan; current execution facts belong in state; past attempts belong in the journal; supported operations belong in operational docs. Do not maintain parallel current-status lists or use chat history as the only resume context.
-- Commit plans and operational contracts. Do not commit implementation state or journals unless explicitly requested by the user. Local records are durable working data, not scratch; do not delete them during routine cleanup. Document ownership, access, backup/transfer responsibility and retention in the project's storage owner.
+- Commit operational contracts and plans that remain a maintained source of requirements, accepted design or reusable procedures. Keep temporary task plans and working drafts in the project's designated ignored workspace. Approval of a task plan alone does not require publishing it as permanent documentation. Do not commit implementation state or journals unless explicitly requested by the user. Local records are durable working data, not scratch; do not delete them during routine cleanup. Document ownership, access, backup/transfer responsibility and retention in the project's storage owner.
 - A new clone does not contain ignored records. If records are missing or stale, reconstruct required state through code and applicable observations, recording unavailable evidence honestly. Never infer completion or permission from missing history. Transfer local records separately when continuity across machines is required.
 - Completed plans retain the final accepted solution and a concise acceptance summary with unverified requirements and approved limitations. Remove execution chronology, transient identifiers and obsolete intermediate decisions; preserve practical requirements, examples, checks and recovery instructions. During conversion, preserve and verify the original history locally before removing it from the plan. Git history need not be rewritten.
 
