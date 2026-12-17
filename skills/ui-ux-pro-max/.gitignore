@@ -1,0 +1,7 @@
+# This data is the reviewed, immutable source catalog, not generated user data.
+!runtime/data/
+!runtime/data/**
+config/runtime.local.toml
+common/
+__pycache__/
+*.pyc

@@ -138,6 +138,13 @@ Root skill docs in this folder should act as a catalog and navigation layer only
 - Install: [install-local.sh](./video-transcribe-skill/install-local.sh)
 - Local docs: [README.md](./video-transcribe-skill/README.md)
 
+### ui-ux-pro-max
+
+- Searches reviewed local UI/UX catalogs and generates design-system recommendations, tokens and previews.
+- Entry: [SKILL.md](./ui-ux-pro-max/SKILL.md)
+- Local docs: [README.md](./ui-ux-pro-max/README.md)
+- Install: [install-local.sh](./ui-ux-pro-max/install-local.sh)
+
 ## Notes
 
 - Skills in this folder are workspace extensions rather than standalone applications.

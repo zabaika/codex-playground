@@ -1,0 +1,11 @@
+# Copy the complete example to runtime.local.toml for local overrides.
+# The canonical local config stays in the source skill; installation links it.
+[python]
+# Optional installed interpreter. Empty uses the shared Python policy.
+executable = ""
+
+[runtime]
+# Hard wall-clock seconds per search/generation command, including interpreter
+# selection and child cleanup initiation. Shared termination grace is additional.
+# Must be finite and positive; no clamping. Host sleep interrupts the command.
+run_total_timeout_seconds = 60
