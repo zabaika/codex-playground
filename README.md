@@ -40,20 +40,6 @@ Workspace for local Codex-oriented projects, tools, plugins, skills, and shared 
 - [plugins](./plugins/README.md)  
   Local Codex plugin sources that package reusable skills and, when needed, broader Codex integrations such as `codex-token-monitor`.
 
-## Python dependency follow-ups
-
-The following environment uses a reviewed temporary distribution. Exact versions,
-compatibility ranges, hashes and provenance remain in their owning inputs.
-Review official metadata and wheel tags before replacing them for a selected Python.
-
-| Project / environment | Temporary distribution | Replacement and verification |
-| --- | --- | --- |
-| [Shared skill validation](./skills/README.md#skill-validation), `skills/.venv-validation` | Reviewed pure-Python PyYAML wheel with its optional C extension disabled | PyYAML 6.0.4 is not a suitable replacement: it reverses precedence for overlapping keys in YAML sequence merges (`<<: [*FIRST, *SECOND]`). Keep the reviewed 6.0.3 build until a compatible official release passes regression checks. See [validation guidance](./skills/README.md#skill-validation). |
-
-Pure-Python wheels preserve functionality; optional native extensions can affect
-performance. Never relabel an incompatible wheel or silently replace audited inputs.
-Use the [shared runtime upgrade procedure](./common/README.md#python-runtime-upgrades).
-
 ## Shared Docs
 
 - [RULEBOOK.md](./RULEBOOK.md)  

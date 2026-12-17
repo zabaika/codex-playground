@@ -27,9 +27,8 @@ bash common/setup_python.sh validation
 Selection and recoverable preparation use the shared
 [Python runtime owner](../common/README.md#python-runtime-selection).
 The dependency pin remains in [requirements-validation.txt](./requirements-validation.txt).
-The current environment uses a reviewed pure-Python PyYAML wheel, preserving
-the YAML API without its optional C extension. For a clean installation without
-a compatible upstream wheel, supply the previously reviewed wheel directory with
+The environment uses an official PyYAML wheel with its optional C extension.
+To supply reviewed local wheels, set
 `PIP_FIND_LINKS=/absolute/path/to/reviewed-wheels`. The helper accepts wheels only;
 missing compatible artifacts stop preparation before replacing the working venv.
 A new source build or dependency change requires a separate review and decision.
@@ -42,11 +41,10 @@ skills/.venv-validation/bin/python "${CODEX_HOME:-$HOME/.codex}/skills/.system/s
 
 Replace the final argument with the target skill directory. This environment
 supplies PyYAML, whose import name is `yaml`; it does not replace skill-specific
-tests. PyYAML 6.0.4 was rejected on 2026-11-30: both `SafeLoader` and
-`CSafeLoader` let the second mapping override the first for overlapping keys in
-`<<: [*FIRST, *SECOND]`. The [YAML merge rule](https://yaml.org/type/merge.html)
-requires the first mapping to win. Retain the reviewed 6.0.3 build until an
-official replacement passes this behavior check as well as skill validation.
+tests. Before updating PyYAML, check overlapping keys in
+`<<: [*FIRST, *SECOND]` with both `SafeLoader` and `CSafeLoader`:
+the first mapping must win under the
+[YAML merge rule](https://yaml.org/type/merge.html). Run skill validation as well.
 If the environment is missing or its dependency import fails, restore it
 with the setup commands before validation. Keep the bundled system skill unchanged.
 
