@@ -1,0 +1,7 @@
+interface:
+  display_name: "Review with Context"
+  short_description: "Ревью кода и проверка требований из переписки"
+  default_prompt: "Используй $review-with-context для ревью незакоммиченных изменений и сверки с актуальными требованиями из переписки."
+
+policy:
+  allow_implicit_invocation: false

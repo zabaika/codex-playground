@@ -189,9 +189,9 @@ Keep documentation split by responsibility:
 **Define success criteria. Loop until verified.**
 
 - translate vague tasks into verifiable outcomes before implementation
-- before substantial planning, consolidate the current mandatory requirements, latest corrections, scope exclusions, and open decisions; distinguish user decisions, observed facts, and proposed assumptions
+- before substantial planning, review or final verification, reconcile mandatory requirements, scope exclusions and open decisions with the latest applicable user instructions. Later corrections supersede only conflicting requirements. Preserve compatible obligations and exclusions. Distinguish user decisions, observed facts and assumptions. Do not treat exploratory discussion or silence as approval
 - prefer checks that can prove the change, such as a reproducing test, a contract check, or an explicit observable behavior change
-- for defect fixes, establish the cause of the contract violation using a reproducing test, a discriminating probe, or other relevant evidence before implementing a fix, then verify that the change addresses it; exception suppression, fallback values and retries count as a correction only when they implement the intended failure-handling contract
+- treat reported defects, including review findings, as hypotheses until verified. Before implementing a fix, establish the cause of the contract violation using a reproducing test, a discriminating probe or other relevant evidence, then verify that the change addresses it. Exception suppression, fallback values and retries count as a correction only when they implement the intended failure-handling contract
 - for multi-step tasks, state a short plan where each step names its verification check
 - for substantial multi-step implementation, organize the plan into small, independently verifiable steps
 - each step must state its outcome, prerequisites, relevant contracts/settings, mandatory conditions, test scenarios, and completion checks; verify that it can be followed using the shared contract, the step, and its precise references, with dependencies and checks available at that point
@@ -532,6 +532,7 @@ Rules:
 - when a workflow intentionally saves primary artifacts into an external knowledge vault, synced directory, or other non-project destination, it may use absolute destination paths in `runtime.local.toml` and generic absolute placeholders in `runtime.example.toml`, but that must be documented as an explicit exception instead of becoming the silent default for unrelated tools
 - for temporary and staging artifacts, prefer one shared project-local scratch root such as `scratch/` rather than creating many sibling `tmp/` or per-tool temporary folders across the repository
 - when a tool needs its own temporary area, place it under the shared scratch root, for example `scratch/<tool-name>/`, so periodic cleanup can happen by cleaning `scratch/` alone
+- store disposable diagnostics for cross-project Playground skills under Playground’s `scratch/codex-skills/<skill-name>/`. Keep persistent operational records in the owning project’s `data/` directory
 - for file-producing workflows that save into external, synced, or otherwise race-prone storage, finalize the artifact in staging, perform one destination write, then immediately read the destination back and verify the saved state before continuing; do not burn retries on blind rewrites against an unverified write result
 - when a workflow has a canonical index or metadata layer for discovery, use it as the default retrieval path and reserve broad filesystem scans for unavailable, broken, or provably stale index states
 - when a workflow separates indexed metadata inspection from full artifact reads, prefer the metadata layer for discovery and narrowing, then open only the shortlisted full artifacts for detailed verification or editing

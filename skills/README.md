@@ -73,6 +73,13 @@ Root skill docs in this folder should act as a catalog and navigation layer only
 - Local docs: [README.md](./agents-best-practices/README.md)
 - Install: [install-local.sh](./agents-best-practices/install-local.sh)
 
+### review-with-context
+
+- Runs independent Codex review and checks uncommitted changes against the current requirements from the conversation.
+- Entry: [SKILL.md](./review-with-context/SKILL.md)
+- Local docs: [README.md](./review-with-context/README.md)
+- Install: [install-local.sh](./review-with-context/install-local.sh)
+
 ### llm-council
 
 - Runs a structured multi-advisor decision review and produces one canonical verdict payload for downstream note writing.

@@ -1,0 +1,47 @@
+# Review with Context
+
+Invoke `$review-with-context` in a Git worktree with an authenticated Codex CLI.
+The review includes staged, unstaged and untracked changes. The skill reports
+findings in Russian and skips clean worktrees. It does not replace `/review`.
+
+Run `bash skills/review-with-context/install-local.sh` from the Playground root.
+The installer seeds the ignored `config/runtime.local.toml` from
+[the example](config/runtime.example.toml) only when missing. Edit the
+Playground copy to change `model` or `model_reasoning_effort`. The installed
+symlink picks up edits on the next run. Keep the Playground checkout available.
+
+[Workflow](SKILL.md) and [invocation policy](agents/openai.yaml) govern explicit
+use. The [launcher](scripts/review.sh) reads TOML using the shared Playground
+Python bootstrap and passes the settings to Codex for this process only.
+The local model sets both `-m` and `-c review_model` so a different global
+`review_model` cannot redirect this review. Check the CLI banner for the
+session model and reasoning effort after changing settings.
+
+The calling agent uses the available conversation and project evidence to
+reconcile requirement changes and check coverage after the CLI finishes.
+The CLI receives the standard uncommitted review target. It receives no
+transcript or custom prompt from the skill. In a new or compacted chat,
+missing requirements or earlier findings may limit verification.
+
+## Runtime limit
+
+Set `run_total_timeout_seconds` in the same local TOML. It must be a finite
+positive number. Existing installations must add this key from the example
+before running. [The supervisor](scripts/review.py) uses Playground's shared
+`common/ttl_runner.py` for one wall-clock deadline covering the Codex CLI
+review. The calling agent's requirements and coverage checks are outside it.
+On expiry the runner signals the review process group and escalates after
+the shared grace period. Shutdown and cleanup can extend elapsed time.
+Group termination does not target a shared Codex daemon or detached processes.
+
+See Playground `common/config/process.toml` for signal, grace and exit policy.
+The default timeout exit is 124. Sleep interruption exits 125. Neither is
+a completed review. Match the launcher's run ID to the entry in Playground
+`scratch/codex-skills/review-with-context/events.jsonl`. The most recently finished run also
+appears in `last_attempt.json` there. These files contain process diagnostics
+without review text. They are disposable after the run. Keep the shared
+`scratch/codex-skills/` directory writable from the calling workspace.
+Only clean completed diagnostics when no review is running. CLI success alone does not establish a clean verdict.
+
+From the Playground checkout run `bash skills/review-with-context/tests/launcher.sh`
+for isolated checks with a stub CLI and a short timeout.
