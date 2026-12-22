@@ -1,5 +1,5 @@
 import { Parser } from "htmlparser2";
-import { getDomain } from "tldts";
+import { getDomain, parse } from "tldts";
 
 // Add each semantic signal once, regardless of subject/MIME repetitions.
 const CONTENT_WEIGHTS = {
@@ -7,6 +7,7 @@ const CONTENT_WEIGHTS = {
   delivery_action: 15, // Requests to reschedule a delivery via a link.
   account_threat: 10, // Threats of restricted access or parcel return.
   external_action_link: 10, // An action URL outside the sender's registered domain.
+  brand_impersonation: 25, // Neither sender nor action uses a domain claimed by the display name.
   other_phishing: 20, // Existing English scam phrases outside the main categories.
   many_link_hosts: 10 // Excessive distinct HTTP(S) hosts in message links.
 };
@@ -26,6 +27,12 @@ const CREDENTIAL_REQUEST = /(?:verify your account|confirm your (?:identity|acco
 const DELIVERY_ACTION = /(?:reschedule (?:your |the )?delivery|reprogram\S* (?:la |su |tu |mi )?entrega|измен\S* (?:дату |адрес )?доставк|перенес\S* доставк)/u;
 // Recognize consequences used to pressure the recipient into acting.
 const ACCOUNT_THREAT = /(?:account (?:will be|has been) suspended|(?:avoid|prevent) (?:account suspension|(?:its |the )?return)|evitar (?:la suspension|su devolucion)|(?:acceso|cuenta)\s+(?:quedara|sera)\s+(?:restringid|bloquead)|(?:аккаунт|учетная запись|доступ|счет)\S* (?:будет |будут )?(?:заблокир|огранич)|(?:избежать|предотвратить) возврат)/u;
+// Match threatened returns, not general return policies or completed returns.
+const PARCEL_RETURN = [
+  /(?:evitar (?:la devolucion|que (?:se le |(?:su |el )?(?:paquete|envio) )?sea devuelt[oa])|(?:paquete|envio) sera devuelto|ultima oportunidad antes de (?:la )?devolucion)\b/u,
+  /\b(?:(?:parcel|package|shipment) will be (?:returned|sent back)|(?:avoid|prevent) (?:your |the )?(?:parcel|package|shipment) (?:from )?being returned|last chance before (?:it is )?returned to (?:the )?sender|will be returned to (?:the )?sender)\b/u,
+  /(?:посылк[ау] (?:будет возвращена|вернут|отправят обратно)|отправление (?:будет возвращено|вернут|отправят обратно)|(?:вернем|вернут) (?:вашу )?посылку отправителю|последнии шанс до возврата отправителю)(?!\p{L})/u
+];
 const OTHER_PHISH_WORDS = [ // Retain existing English scam detection as one category.
   "unusual sign-in", "unusual activity", "password will expire", "wire transfer",
   "gift card", "bitcoin", "crypto wallet", "you have won", "claim your prize",
@@ -93,18 +100,40 @@ function linkDomain(value) {
   } catch { return null; }
 }
 
-export function contentSignals(subject, parsed, fromDomain) {
+function brandMismatch(name, body, senderDomain, actionDomains) {
+  const brand = normalized(name).replace(/[\s-]/g, "");
+  if (!senderDomain || !/^[\p{L}\p{N}]+$/u.test(brand)) return false;
+  const claims = new Set();
+  // Use visible domains and addresses. URL paths and query strings are not identities.
+  const prose = body.replace(TEXT_URLS, url => linkDomain(url) || "");
+  for (const match of prose.matchAll(/[\p{L}\p{N}.-]+/gu)) {
+    const token = match[0];
+    if (!token.includes(".") || token.length > 254 || prose[match.index + token.length] === "@") continue;
+    const site = parse(token, { allowPrivateDomains: true });
+    if (site.domain && (site.isIcann || site.isPrivate) &&
+        normalized(site.domainWithoutSuffix).replace(/-/g, "") === brand) {
+      claims.add(site.domain);
+    }
+  }
+  return claims.size > 0 && !claims.has(senderDomain) &&
+    actionDomains.some(domain => !claims.has(domain));
+}
+
+export function contentSignals(subject, parsed, fromDomain, name) {
   const html = htmlContent(parsed.html || "");
   // A plain alternative may omit the URL; keep text from both alternatives,
   // but classify each category once. HTML attributes and CSS are not prose.
-  const text = normalized(subject + "\n" + (parsed.text || "") + "\n" + html.text);
+  const body = (parsed.text || "") + "\n" + html.text;
+  const text = normalized(subject + "\n" + body);
   const signals = [];
   let score = 0;
   const credential = CREDENTIAL_REQUEST.test(text) || PAYMENT_REQUEST.test(text);
   const delivery = !credential && DELIVERY_ACTION.test(text);
   if (credential) signals.push("credential_request");
   if (delivery) signals.push("delivery_action");
-  if (ACCOUNT_THREAT.test(text)) signals.push("account_threat");
+  if (ACCOUNT_THREAT.test(text) || PARCEL_RETURN.some(pattern => pattern.test(text))) {
+    signals.push("account_threat");
+  }
   if (OTHER_PHISH_WORDS.some(word => text.includes(word))) {
     signals.push("other_phishing");
   }
@@ -123,9 +152,12 @@ export function contentSignals(subject, parsed, fromDomain) {
   const links = html.links.concat(plainLinks);
   // Only an action link contributes to this weak signal. Ignore logos,
   // ordinary footer links and anchors. Never fetch attacker-controlled URLs.
-  if ((credential || delivery) && links.some(link => actionKind(link.text) &&
-      linkDomain(link.href) && linkDomain(link.href) !== senderDomain)) {
-    signals.push("external_action_link");
+  if (credential || delivery) {
+    const actions = links.filter(link => actionKind(link.text)).map(link => linkDomain(link.href)).filter(Boolean);
+    if (actions.some(domain => domain !== senderDomain)) signals.push("external_action_link");
+    if (name && actions.length && brandMismatch(name, body, senderDomain, actions)) {
+      signals.push("brand_impersonation");
+    }
   }
   const hosts = new Set();
   for (const link of links) {

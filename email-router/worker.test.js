@@ -166,8 +166,102 @@ test("subject and repeated MIME alternatives cannot multiply one semantic catego
   }
 });
 
+test("parcel threats score once across languages and alternatives, ordinary returns do not", async () => {
+  for (const [body, score] of [
+    ["Evitar la devolución. Última oportunidad antes de devolución.", 10],
+    ["Evitar que sea devuelto.", 10],
+    ["Su envío será devuelto al remitente.", 10],
+    ["Your parcel will be returned to sender.", 10],
+    ["Prevent your shipment from being returned.", 10],
+    ["Ваша посылка будет возвращена отправителю.", 10],
+    ["Отправление вернут отправителю.", 10],
+    ["Последний шанс до возврата отправителю.", 10],
+    ["Política de devolución. Return policy. Условия возврата товара.", 0],
+    ["Your parcel was returned. Посылка возвращена. El envío fue devuelto.", 0]
+  ]) {
+    const env = environment();
+    const mime = ["--p", "Content-Type: text/plain; charset=utf-8", "", body,
+      "--p", "Content-Type: text/html; charset=utf-8", "", "<p>" + body + "</p>", "--p--"].join("\r\n");
+    await worker.email(message({ forwardError: true, body: mime,
+      headers: { "content-type": "multipart/alternative; boundary=p" } }), env);
+    assert.equal(env.entries[0].metadata.score, score, body);
+  }
+});
+
+test("same-domain delivery lure with MAIL FROM softfail reaches review", async t => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(record));
+  const m = message({ headers: { "content-type": "text/html; charset=utf-8",
+    "authentication-results": "mx.cloudflare.net; dkim=pass; dmarc=pass; " +
+      "spf=none smtp.helo=mail.example.org; spf=softfail smtp.mailfrom=alice@example.org" },
+    body: '<p>Su paquete será devuelto al remitente. Hágalo ahora para evitar la devolución.</p>' +
+      '<a href="https://config.example.org/">Reprogramar mi entrega</a>' });
+  await worker.email(m, environment());
+  assert.deepEqual(m.forwarded, ["zabaevu+suspicious@gmail.com"]);
+  assert.equal(logs[0].score, 35);
+  assert.deepEqual(logs[0].signals, ["delivery_action", "account_threat"]);
+});
+
+test("delivery lure claiming two brand domains reaches quarantine once", async () => {
+  const env = environment();
+  const m = message({ headers: { from: "SEUR <alice@example.org>",
+    "content-type": "text/html; charset=utf-8",
+    "authentication-results": "mx.cloudflare.net; dkim=pass; dmarc=pass; spf=softfail smtp.mailfrom=alice@example.org" },
+    body: '<p>Su paquete será devuelto al remitente.</p>' +
+      '<a href="https://config.example.org/">Reprogramar mi entrega</a>' +
+      '<a href="#">SEUR.com</a> <p>dpo@seur.net</p>' });
+  await worker.email(m, env);
+  assert.deepEqual(m.forwarded, []);
+  assert.equal(env.entries[0].metadata.verdict, "spam");
+  assert.equal(env.entries[0].metadata.score, 60);
+  assert.equal(env.entries[0].metadata.reasons,
+    "spf=softfail; delivery_action; account_threat; brand_impersonation");
+});
+
+test("brand mismatch requires a visible claim, unrelated sender and unrelated action", async t => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(record));
+  for (const [sender, claim, target, expected] of [
+    ["example.org", "support@post-box.co.uk", "config.example.org", true],
+    ["example.org", "www.postbox.com.", "example.net", true],
+    ["mail.postbox.com", "postbox.com", "example.net", false],
+    ["example.org", "postbox.com postbox.net", "tracking.postbox.net", false],
+    ["example.org", "other.com", "config.example.org", false],
+    ["example.org", "postbox.com.example.org", "example.org", false],
+    ["example.org", "https://example.org/postbox.com", "example.org", false],
+    ["example.org", '<img src="https://postbox.com/logo">', "example.org", false],
+    ["example.org", "postbox.com", "#", false]
+  ]) {
+    const m = message({ headers: { from: "Post Box <alice@" + sender + ">", "content-type": "text/html" },
+      body: '<p>' + claim + '</p><a href="' + (target === "#" ? "#" : "https://" + target) +
+        '">Confirm your identity</a>' });
+    await worker.email(m, environment());
+    assert.equal(logs.pop().signals.includes("brand_impersonation"), expected, claim);
+  }
+});
+
+test("a plain-text brand claim requires an action-bearing link", async t => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(record));
+  for (const [caption, expected] of [["Reschedule delivery", true], ["Privacy policy", false]]) {
+    const m = message({ headers: { from: "Parcel <alice@example.org>" },
+      body: "Reschedule delivery at parcel.com.\n\n" + caption + "\nhttps://config.example.org/" });
+    await worker.email(m, environment());
+    assert.equal(logs.pop().signals.includes("brand_impersonation"), expected);
+  }
+});
+
 test("MAIL FROM SPF is independent of HELO and quoted property values", async () => {
   for (const [auth, score] of [
+    ["spf=softfail smtp.mailfrom=alice@sender.example", 10],
+    ["spf=softfail smtp.helo=sender.example", 0],
+    ["spf=softfail; spf=pass smtp.mailfrom=alice@sender.example", 0],
+    ["spf=pass; spf=softfail smtp.mailfrom=alice@sender.example", 10],
+    ["spf=softfail smtp.mailfrom=alice@sender.example; spf=pass", 10],
+    ["spf=softfail", 10],
+    ["spf=neutral", 0],
+    ["spf=temperror", 0],
+    ["spf=permerror", 0],
     ["spf=fail smtp.helo=sender.example; spf=pass smtp.mailfrom=alice@sender.example", 0],
     ["spf=pass smtp.helo=sender.example; spf=fail smtp.mailfrom=alice@sender.example", 15],
     ['spf=fail smtp.mailfrom="alice,smtp.helo=sender.example"', 15]

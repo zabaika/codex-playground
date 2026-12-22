@@ -27,6 +27,7 @@ const MIME_LIMITS = { // Bound MIME parsing work for attacker-controlled message
 const SCORE_WEIGHTS = { // Authentication success never discounts content risk.
   dmarcFail: 40, // Preserve the existing DMARC failure penalty.
   spfFail: 15, // Apply SPF penalties to MAIL FROM, not HELO.
+  spfSoftfail: 10, // A weaker negative result than a hard failure.
   dkimFail: 15, // Preserve the existing DKIM failure penalty.
   replyToMismatch: 12, // A reply destination differs from the visible sender.
   displayNameSpoof: 15, // The display name embeds another mailbox domain.
@@ -105,17 +106,21 @@ function authResults(raw) {
   if (quoted || commentDepth || escaped) return result;
   fields.push(field.trim());
   if (!/^mx\.cloudflare\.net(?:\s+\d+)?$/i.test(fields.shift())) return result;
+  let unscopedSpf = null;
   for (const value of fields) {
     const match = value.match(/^(spf|dkim|dmarc)(?:\/\d+)?\s*=\s*([a-z]+)(?=\s|$)/i);
     // Prefer MAIL FROM over an earlier HELO result. Keep the legacy
     // unscoped result only when no explicit MAIL FROM result is available.
     const properties = value.replace(/"(?:\\.|[^"\\])*"/g, '""');
-    if (match?.[1].toLowerCase() === "spf" && /\bsmtp\.helo\s*=/i.test(properties) &&
-        !/\bsmtp\.mailfrom\s*=/i.test(properties)) continue;
+    if (match?.[1].toLowerCase() === "spf" && !/\bsmtp\.mailfrom\s*=/i.test(properties)) {
+      if (!/\bsmtp\.helo\s*=/i.test(properties)) unscopedSpf ??= match[2].toLowerCase();
+      continue;
+    }
     if (match && result[match[1].toLowerCase()] === null) {
       result[match[1].toLowerCase()] = match[2].toLowerCase();
     }
   }
+  result.spf ??= unscopedSpf;
   return result;
 }
 
@@ -211,6 +216,7 @@ async function routeEmail(message, env, decision) {
 
   if (auth.dmarc === "fail") { score += SCORE_WEIGHTS.dmarcFail; reasons.push("dmarc=fail"); }
   if (auth.spf === "fail") { score += SCORE_WEIGHTS.spfFail; reasons.push("spf=fail"); }
+  if (auth.spf === "softfail") { score += SCORE_WEIGHTS.spfSoftfail; reasons.push("spf=softfail"); }
   if (auth.dkim === "fail") { score += SCORE_WEIGHTS.dkimFail; reasons.push("dkim=fail"); }
 
   const sender = addressParser(headers.get("from") || message.from, { flatten: true })[0];
@@ -252,7 +258,7 @@ async function routeEmail(message, env, decision) {
   } else {
     score += SCORE_WEIGHTS.unscannedBody; reasons.push("large message, body not scanned");
   }
-  const content = contentSignals(subject, parsed, fromDomain);
+  const content = contentSignals(subject, parsed, fromDomain, name);
   score += content.score;
   reasons.push(...content.signals);
   decision.signals = content.signals;

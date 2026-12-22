@@ -27,7 +27,9 @@ before phishing checks, including when body scanning is skipped.
 Authentication scoring reads the first individual `Authentication-Results`
 field from the raw header stream and requires the exact `mx.cloudflare.net`
 service identity. Subsequent fields cannot fill missing results. SPF checks
-use MAIL FROM results rather than HELO-only results. Comments and quoted
+prefer explicit MAIL FROM results, ignore HELO-only results and fall back
+to the first unscoped result. SPF fail adds 15 points and softfail adds 10.
+Other SPF outcomes add no points. Comments and quoted
 parameters cannot inject methods; malformed first fields provide no
 authentication score. An oversized header block is quarantined as
 `scan-failed`, including when the body exceeds the scan size limit.
@@ -40,8 +42,9 @@ text and HTML alternatives:
 | --- | --- |
 | Credential, identity or explicit payment action | 20 |
 | Delivery rescheduling action, without the preceding category | 15 |
-| Threat of access restriction or parcel return | 10 |
+| Threat of access restriction or parcel return (EN, ES, RU, shared category) | 10 |
 | An action link outside the sender's registered domain | 10 |
+| Brand impersonation inferred from domains in the body | 25 |
 | Other existing English scam phrases | 20 |
 | More than 15 distinct web link hosts | 10 |
 
@@ -51,6 +54,14 @@ It ignores image sources, mailto
 links, anchors and unrelated footer links. Registered-domain comparison uses
 the Public Suffix List, including private suffixes. URLs are never fetched.
 HTML parsing decodes entities and preserves word boundaries across block tags.
+
+`brand_impersonation` compares the full From display name with the label
+before the public suffix of domains in body text, including contact addresses.
+The comparison ignores case, accents, spaces and hyphens. When a match exists,
+the sender and at least one recognized action link must both fall outside
+all matching registered domains to score. The sender and link can share a
+domain. Without a matching claim this signal adds no points. No brand list
+or external lookup is required.
 
 These are heuristic rules, not a trained classifier or a guarantee of phishing
 detection. Benign urgent messages and third-party payment services can trigger

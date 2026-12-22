@@ -8740,6 +8740,9 @@ function suffixLookup(hostname, options, out) {
 
 // node_modules/tldts/dist/es6/index.js
 var RESULT = getEmptyResult();
+function parse(url, options) {
+  return parseImpl(url, 5, suffixLookup, options, getEmptyResult());
+}
 function getDomain2(url, options) {
   resetResult(RESULT);
   return parseImpl(url, 3, suffixLookup, options, RESULT).domain;
@@ -8755,6 +8758,8 @@ var CONTENT_WEIGHTS = {
   // Threats of restricted access or parcel return.
   external_action_link: 10,
   // An action URL outside the sender's registered domain.
+  brand_impersonation: 25,
+  // Neither sender nor action uses a domain claimed by the display name.
   other_phishing: 20,
   // Existing English scam phrases outside the main categories.
   many_link_hosts: 10
@@ -8773,6 +8778,11 @@ var PAYMENT_REQUEST = /(?:pay (?:the |your )?(?:delivery fee|shipping fee|outsta
 var CREDENTIAL_REQUEST = /(?:verify your account|confirm your (?:identity|account)|reset your password|update your payment|confirm(?:e|ar|a) (?:sus |tus )?(?:datos(?: de acceso)?|identidad)|actuali[cz](?:ar|e|a) (?:sus |tus )?datos|подтверд\S* (?:данные|личность|учетную запись)|обнов\S* (?:данные|платеж)|сброс\S* парол)/u;
 var DELIVERY_ACTION = /(?:reschedule (?:your |the )?delivery|reprogram\S* (?:la |su |tu |mi )?entrega|измен\S* (?:дату |адрес )?доставк|перенес\S* доставк)/u;
 var ACCOUNT_THREAT = /(?:account (?:will be|has been) suspended|(?:avoid|prevent) (?:account suspension|(?:its |the )?return)|evitar (?:la suspension|su devolucion)|(?:acceso|cuenta)\s+(?:quedara|sera)\s+(?:restringid|bloquead)|(?:аккаунт|учетная запись|доступ|счет)\S* (?:будет |будут )?(?:заблокир|огранич)|(?:избежать|предотвратить) возврат)/u;
+var PARCEL_RETURN = [
+  /(?:evitar (?:la devolucion|que (?:se le |(?:su |el )?(?:paquete|envio) )?sea devuelt[oa])|(?:paquete|envio) sera devuelto|ultima oportunidad antes de (?:la )?devolucion)\b/u,
+  /\b(?:(?:parcel|package|shipment) will be (?:returned|sent back)|(?:avoid|prevent) (?:your |the )?(?:parcel|package|shipment) (?:from )?being returned|last chance before (?:it is )?returned to (?:the )?sender|will be returned to (?:the )?sender)\b/u,
+  /(?:посылк[ау] (?:будет возвращена|вернут|отправят обратно)|отправление (?:будет возвращено|вернут|отправят обратно)|(?:вернем|вернут) (?:вашу )?посылку отправителю|последнии шанс до возврата отправителю)(?!\p{L})/u
+];
 var OTHER_PHISH_WORDS = [
   // Retain existing English scam detection as one category.
   "unusual sign-in",
@@ -8858,16 +8868,34 @@ function linkDomain(value) {
     return null;
   }
 }
-function contentSignals(subject, parsed, fromDomain) {
+function brandMismatch(name, body, senderDomain, actionDomains) {
+  const brand = normalized(name).replace(/[\s-]/g, "");
+  if (!senderDomain || !/^[\p{L}\p{N}]+$/u.test(brand)) return false;
+  const claims = /* @__PURE__ */ new Set();
+  const prose = body.replace(TEXT_URLS, (url) => linkDomain(url) || "");
+  for (const match2 of prose.matchAll(/[\p{L}\p{N}.-]+/gu)) {
+    const token = match2[0];
+    if (!token.includes(".") || token.length > 254 || prose[match2.index + token.length] === "@") continue;
+    const site = parse(token, { allowPrivateDomains: true });
+    if (site.domain && (site.isIcann || site.isPrivate) && normalized(site.domainWithoutSuffix).replace(/-/g, "") === brand) {
+      claims.add(site.domain);
+    }
+  }
+  return claims.size > 0 && !claims.has(senderDomain) && actionDomains.some((domain) => !claims.has(domain));
+}
+function contentSignals(subject, parsed, fromDomain, name) {
   const html = htmlContent(parsed.html || "");
-  const text = normalized(subject + "\n" + (parsed.text || "") + "\n" + html.text);
+  const body = (parsed.text || "") + "\n" + html.text;
+  const text = normalized(subject + "\n" + body);
   const signals = [];
   let score = 0;
   const credential = CREDENTIAL_REQUEST.test(text) || PAYMENT_REQUEST.test(text);
   const delivery = !credential && DELIVERY_ACTION.test(text);
   if (credential) signals.push("credential_request");
   if (delivery) signals.push("delivery_action");
-  if (ACCOUNT_THREAT.test(text)) signals.push("account_threat");
+  if (ACCOUNT_THREAT.test(text) || PARCEL_RETURN.some((pattern) => pattern.test(text))) {
+    signals.push("account_threat");
+  }
   if (OTHER_PHISH_WORDS.some((word) => text.includes(word))) {
     signals.push("other_phishing");
   }
@@ -8880,8 +8908,12 @@ function contentSignals(subject, parsed, fromDomain) {
     return { href: match2[0], text: line.trim() === match2[0] ? caption : line };
   }));
   const links = html.links.concat(plainLinks);
-  if ((credential || delivery) && links.some((link) => actionKind(link.text) && linkDomain(link.href) && linkDomain(link.href) !== senderDomain)) {
-    signals.push("external_action_link");
+  if (credential || delivery) {
+    const actions = links.filter((link) => actionKind(link.text)).map((link) => linkDomain(link.href)).filter(Boolean);
+    if (actions.some((domain) => domain !== senderDomain)) signals.push("external_action_link");
+    if (name && actions.length && brandMismatch(name, body, senderDomain, actions)) {
+      signals.push("brand_impersonation");
+    }
   }
   const hosts = /* @__PURE__ */ new Set();
   for (const link of links) {
@@ -8927,6 +8959,8 @@ var SCORE_WEIGHTS = {
   // Preserve the existing DMARC failure penalty.
   spfFail: 15,
   // Apply SPF penalties to MAIL FROM, not HELO.
+  spfSoftfail: 10,
+  // A weaker negative result than a hard failure.
   dkimFail: 15,
   // Preserve the existing DKIM failure penalty.
   replyToMismatch: 12,
@@ -9050,14 +9084,19 @@ function authResults(raw) {
   if (quoted || commentDepth || escaped) return result;
   fields.push(field.trim());
   if (!/^mx\.cloudflare\.net(?:\s+\d+)?$/i.test(fields.shift())) return result;
+  let unscopedSpf = null;
   for (const value of fields) {
     const match2 = value.match(/^(spf|dkim|dmarc)(?:\/\d+)?\s*=\s*([a-z]+)(?=\s|$)/i);
     const properties = value.replace(/"(?:\\.|[^"\\])*"/g, '""');
-    if (match2?.[1].toLowerCase() === "spf" && /\bsmtp\.helo\s*=/i.test(properties) && !/\bsmtp\.mailfrom\s*=/i.test(properties)) continue;
+    if (match2?.[1].toLowerCase() === "spf" && !/\bsmtp\.mailfrom\s*=/i.test(properties)) {
+      if (!/\bsmtp\.helo\s*=/i.test(properties)) unscopedSpf ??= match2[2].toLowerCase();
+      continue;
+    }
     if (match2 && result[match2[1].toLowerCase()] === null) {
       result[match2[1].toLowerCase()] = match2[2].toLowerCase();
     }
   }
+  result.spf ??= unscopedSpf;
   return result;
 }
 function scanAttachments(attachments) {
@@ -9149,6 +9188,10 @@ async function routeEmail(message, env, decision) {
     score += SCORE_WEIGHTS.spfFail;
     reasons.push("spf=fail");
   }
+  if (auth.spf === "softfail") {
+    score += SCORE_WEIGHTS.spfSoftfail;
+    reasons.push("spf=softfail");
+  }
   if (auth.dkim === "fail") {
     score += SCORE_WEIGHTS.dkimFail;
     reasons.push("dkim=fail");
@@ -9197,7 +9240,7 @@ async function routeEmail(message, env, decision) {
     score += SCORE_WEIGHTS.unscannedBody;
     reasons.push("large message, body not scanned");
   }
-  const content = contentSignals(subject, parsed, fromDomain);
+  const content = contentSignals(subject, parsed, fromDomain, name);
   score += content.score;
   reasons.push(...content.signals);
   decision.signals = content.signals;
