@@ -1,6 +1,7 @@
 # Review with Context
 
-Invoke `$review-with-context` in a Git worktree with an authenticated Codex CLI.
+Invoke `$review-with-context` in a Git worktree with an authenticated Codex CLI
+0.180.0 or later.
 The review includes staged, unstaged and untracked changes. The skill reports
 findings in Russian and skips clean worktrees. It does not replace `/review`.
 
@@ -14,12 +15,15 @@ symlink picks up edits on the next run. Keep the Playground checkout available.
 use. The [launcher](scripts/review.sh) reads TOML using the shared Playground
 Python bootstrap and passes the settings to Codex for this process only.
 The local model sets both `-m` and `-c review_model` so a different global
-`review_model` cannot redirect this review. Check the CLI banner for the
+`review_model` cannot redirect this review. The launcher passes the local
+`model_reasoning_effort` via `--effort`. Check the CLI banner for the
 session model and reasoning effort after changing settings.
 
 The calling agent uses the available conversation and project evidence to
 reconcile requirement changes and check coverage after the CLI finishes.
-The CLI receives the standard uncommitted review target. It receives no
+The CLI uses `review --uncommitted` with `--no-read-memories` to skip saved
+memory reads for that review. This leaves memory generation unchanged.
+If managed policy requires memory reads, the review stops. The CLI receives no
 transcript or custom prompt from the skill. In a new or compacted chat,
 missing requirements or earlier findings may limit verification.
 

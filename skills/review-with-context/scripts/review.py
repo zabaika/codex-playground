@@ -31,7 +31,7 @@ def main() -> int:
     effort = settings["model_reasoning_effort"]
     command = [
         "codex", "-m", model, "-c", f'review_model="{model}"',
-        "-c", f'model_reasoning_effort="{effort}"', "review", "--uncommitted",
+        "review", "--uncommitted", "--effort", effort, "--no-read-memories",
     ]
     policy = load_process_config()
     directory = PLAYGROUND / "scratch" / "codex-skills" / "review-with-context"

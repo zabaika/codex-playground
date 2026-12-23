@@ -24,6 +24,8 @@ In the calling conversation, identify the task relevant to this worktree. Use av
 
 ## Run the independent review
 
+Use Codex CLI 0.180.0 or later. The launcher sets effort explicitly and skips saved memory reads for the CLI review. If the CLI or managed policy rejects these flags, report the failure without dropping them. Keep conversation context in the calling agent.
+
 Read [the local settings](config/runtime.local.toml) for the expected model, reasoning effort and total CLI timeout. Run [the launcher](scripts/review.sh) with Bash using its absolute path resolved from this skill directory. Keep the Git worktree root as the working directory. Do not change global settings or add a custom prompt.
 
 Wait for completion. If sandbox restrictions prevent startup, request permission for this exact review in the selected directory. Do not substitute another model, lower effort, another target or a manual review. Report any mismatch in the CLI banner. On failure, interruption or missing verdict, report the incomplete review and stop. For a timeout or sleep interruption, include the reason and configured time limit. Do not retry, extend the limit or treat partial output as a verdict.

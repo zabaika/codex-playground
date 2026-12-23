@@ -65,9 +65,10 @@ diff -u - argv <<'ARGS'
 test-model
 -c
 review_model="test-model"
--c
-model_reasoning_effort="high"
 review
 --uncommitted
+--effort
+high
+--no-read-memories
 ARGS
 echo "Launcher checks passed"
