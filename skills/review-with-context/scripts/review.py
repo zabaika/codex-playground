@@ -31,7 +31,7 @@ def main() -> int:
     effort = settings["model_reasoning_effort"]
     command = [
         "codex", "-m", model, "-c", f'review_model="{model}"',
-        "-c", f'model_reasoning_effort="{effort}"', "review", "--uncommitted",
+        "exec", "--json", "review", "--uncommitted", "--effort", effort, "--no-read-memories",
     ]
     policy = load_process_config()
     directory = PLAYGROUND / "scratch" / "codex-skills" / "review-with-context"
@@ -43,10 +43,14 @@ def main() -> int:
     })
     print(f"review-with-context: run_id={run_id} run_total_timeout_seconds={timeout}",
           file=sys.stderr, flush=True)
+    receipt = directory / f"{run_id}.archive.json"
+    final_message = directory / f"{run_id}.final.txt"
+    worker = Path(__file__).with_name("review_worker.py")
     code = None
     try:
         code = ttl_runner.run_with_ttl(
-            command, timeout_seconds=timeout,
+            [sys.executable, "-I", "-B", str(worker), str(receipt), str(final_message), *command],
+            timeout_seconds=timeout,
             grace_seconds=policy.default_termination_grace_seconds,
             poll_interval_seconds=policy.poll_interval_seconds,
             timeout_exit_code=policy.timeout_exit_code,
@@ -55,9 +59,15 @@ def main() -> int:
         )
         return code if code >= 0 else 128 - code
     finally:
+        final_message.unlink(missing_ok=True)
         record = ttl_runner.load_audit_payload(audit)
         if record["status"] == "running":
             record["status"] = "succeeded" if code == 0 else "failed"
+        record["archive_status"] = "unconfirmed"
+        if receipt.exists():
+            if code == 0:
+                record.update(json.loads(receipt.read_text()))
+            receipt.unlink()
         record.update(exit_code=code, finished_at=ttl_runner.audit_timestamp())
         ttl_runner.write_audit_payload(audit, record)
         with (directory / "events.jsonl").open("a", encoding="utf-8") as log:

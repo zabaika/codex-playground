@@ -19,7 +19,24 @@ configure() {
 cat > "$tmp/bin/codex" <<'STUB'
 #!/usr/bin/env bash
 set -eu
-printf '%s\n' "$@" > argv
+if [[ "$1" == archive ]]; then
+  echo "$*" >> archived
+  exit "${ARCHIVE_RESULT:-0}"
+fi
+[[ "${@: -2:1}" == --output-last-message ]]
+final="${@: -1}"
+printf '%s\n' "${@:1:$#-2}" > argv
+event='{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}'
+if [[ -z "${MISSING:-}" ]]; then echo "$event"; fi
+if [[ -n "${DUPLICATE:-}" ]]; then echo "$event"; fi
+echo '{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Проверяю diff, итоговый вердикт ещё не готов"}}'
+if [[ -n "${COMMENTARY_ONLY:-}" ]]; then
+  printf 'Still reviewing' > "$final"
+else
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"Review verdict"}}'
+  if [[ -z "${NO_FINAL:-}" ]]; then printf 'Review verdict' > "$final"; fi
+fi
+if [[ -z "${INCOMPLETE:-}" ]]; then echo '{"type":"turn.completed"}'; fi
 if [[ -n "${HANG:-}" ]]; then
   trap '' TERM
   sleep 45 &
@@ -40,7 +57,23 @@ for invalid in 0 -1 true '"600"' nan inf; do
 done
 configure 2
 bash "$src/install-local.sh"
-bash "$run"
+bash "$run" > output
+[[ "$(cat output)" == "Review verdict" ]]
+[[ "$(cat archived)" == "archive 0199a213-81c0-7800-8aa1-bbab2a035a53" ]]
+grep -q '"archive_status": "archived"' "$audit"
+if COMMENTARY_ONLY=1 bash "$run" > output; then
+  echo "Accepted commentary without a verdict" >&2
+  exit 1
+fi
+test ! -s output
+grep -q '"status": "failed"' "$audit"
+[[ $(wc -l < archived) == 1 ]]
+if NO_FINAL=1 bash "$run" > output; then exit 1; fi
+test ! -s output
+MISSING=1 bash "$run"
+DUPLICATE=1 bash "$run"
+grep -q skipped_invalid_id "$audit"
+if INCOMPLETE=1 bash "$run"; then exit 1; fi
 test -f "$audit"
 test ! -e "$tmp/data/review-with-context"
 test ! -e "$PWD/scratch"
@@ -58,6 +91,9 @@ status=0
 RESULT=7 bash "$run" || status=$?
 [[ $status == 7 ]]
 grep -q '"status": "failed"' "$audit"
+[[ $(wc -l < archived) == 1 ]]
+ARCHIVE_RESULT=8 bash "$run"
+grep -q '"archive_status": "failed"' "$audit"
 bash "$run"
 grep -q '"status": "succeeded"' "$audit"
 diff -u - argv <<'ARGS'
@@ -65,9 +101,13 @@ diff -u - argv <<'ARGS'
 test-model
 -c
 review_model="test-model"
--c
-model_reasoning_effort="high"
+exec
+--json
 review
 --uncommitted
+--effort
+high
+--no-read-memories
 ARGS
+if compgen -G "$(dirname "$audit")/*.final.txt" > /dev/null; then exit 1; fi
 echo "Launcher checks passed"
