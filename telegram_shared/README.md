@@ -109,3 +109,13 @@ Run them together with the Telegram app suites when changing shared behavior:
 ```bash
 .venv-test-gap-detection/bin/python -m pytest --import-mode=importlib telegram_shared/tests telegram_connector/tests telegram_agent_bot/tests -q
 ```
+
+### Update checkpoint
+
+fetch_updates requests messages and edits by default. Pass callbacks=True
+only with a configured callback handler. save_offset atomically replaces
+the same JSON object and syncs its directory. On error stop the batch and
+reload before replay. A directory sync error may leave the new value visible.
+Only an absent file means first use. A corrupt file raises ValueError.
+Read checkpoints from regular files only. A symbolic link, including
+a broken one, stops polling instead of resetting the cursor.

@@ -154,6 +154,7 @@ def test_s04_admission_boundary_escaped_query_has_no_hidden_identity_limit(store
 
 @pytest.fixture
 def listener(tmp_path, config, monkeypatch):
+    monkeypatch.setattr(bridge, "OFFSET_FILE", tmp_path / "offset.local.json")
     path = tmp_path / "history.sqlite3"
     config["paths"]["history_db"] = str(path)
     conn = common_sqlite.connect_sqlite(path)

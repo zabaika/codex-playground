@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import stat
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -12,6 +14,7 @@ from typing import Any, Callable
 from urllib import error, request
 
 from common.http import current_urlopen
+from common.json_io import write_json_atomic
 from .errors import TelegramApiError
 
 
@@ -64,8 +67,8 @@ def _api_call(
         send = urlopen_func or current_urlopen() or request.urlopen
         with send(req, timeout=timeout_seconds) as resp:
             response = json.loads(resp.read().decode("utf-8"))
-    except TimeoutError as exc:
-        raise TelegramApiError(f"Telegram API request timed out while calling {method}.") from exc
+    except TimeoutError:
+        raise TelegramApiError(f"Telegram API request timed out while calling {method}.") from None
     except error.HTTPError as exc:
         try:
             # Metadata is optional: truncated/non-JSON/proxy errors remain unknown.
@@ -73,13 +76,19 @@ def _api_call(
         except (ValueError, OSError):
             body = None
         raise TelegramApiError(f"Telegram API HTTP {exc.code} while calling {method}.",
-                               **_refusal_metadata(body, http_status=exc.code)) from exc
+                               **_refusal_metadata(body, http_status=exc.code)) from None
     except error.URLError as exc:
         reason = getattr(exc, "reason", None)
-        details = f": {reason}" if reason else ""
-        raise TelegramApiError(f"Telegram API request failed while calling {method}{details}.") from exc
+        details = f": {reason}" if reason and "://" not in str(reason) and token not in str(reason) else ""
+        raise TelegramApiError(f"Telegram API request failed while calling {method}{details}.") from None
+    except (OSError, ValueError):
+        raise TelegramApiError(f"Telegram API request failed while calling {method}.") from None
+    if not isinstance(response, dict):
+        raise TelegramApiError(f"Invalid Telegram response for {method}.")
     if not response.get("ok"):
         description = response.get("description") or "request failed"
+        if not isinstance(description, str) or "://" in description or token in description:
+            description = "request failed"
         raise TelegramApiError(f"Telegram API error while calling {method}: {description}", **_refusal_metadata(response))
     return response["result"]
 
@@ -148,31 +157,52 @@ def fetch_updates(
     timeout: int,
     *,
     api_call_func: Callable[..., Any],
+    callbacks: bool = False,
 ) -> list[dict[str, Any]]:
     payload: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message", "edited_message"]}
+    if callbacks:
+        payload["allowed_updates"].append("callback_query")
     if offset is not None:
         payload["offset"] = offset
     # The HTTP envelope must outlive Telegram long polling, otherwise a valid
     # long poll can be cut off locally before Telegram returns.
     result = api_call_func(token, "getUpdates", payload, timeout_seconds=timeout + 5)
     if not isinstance(result, list):
-        raise TelegramApiError(f"Unexpected getUpdates payload: {result}")
+        raise TelegramApiError("Unexpected getUpdates payload")
     return result
 
 
-def load_offset(offset_file: Path) -> int | None:
-    if not offset_file.exists():
-        return None
+def read_polling_state(path: Path) -> dict[str, Any] | None:
+    """Only a missing entry means first use. Never follow links or wait on a FIFO."""
     try:
-        data = json.loads(offset_file.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
         return None
-    return data.get("offset")
+    with os.fdopen(fd, encoding="utf-8") as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Invalid Telegram state file")
+        try:
+            data = json.load(stream)
+        except ValueError:
+            raise ValueError("Invalid Telegram state file") from None
+    if not isinstance(data, dict):
+        raise ValueError("Invalid Telegram state object")
+    return data
+
+
+def load_offset(offset_file: Path) -> int | None:
+    data = read_polling_state(offset_file)
+    if data is None:
+        return None
+    if type(data.get("offset")) is not int or data["offset"] < 0:
+        raise ValueError("Invalid Telegram offset")
+    return data["offset"]
 
 
 def save_offset(offset_file: Path, offset: int) -> None:
-    offset_file.parent.mkdir(parents=True, exist_ok=True)
-    offset_file.write_text(json.dumps({"offset": offset}, ensure_ascii=True, indent=2), encoding="utf-8")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("Invalid Telegram offset")
+    write_json_atomic(offset_file, {"offset": offset})
 
 
 def append_jsonl_record(jsonl_file: Path, payload: dict[str, Any]) -> None:

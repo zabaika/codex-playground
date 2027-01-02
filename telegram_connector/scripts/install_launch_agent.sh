@@ -18,6 +18,12 @@ if [[ -n "$STAGING_ROOT" ]]; then
   SERVICE_ROOT="$STAGING_ROOT/telegram_connector_service"
   LAUNCH_AGENTS_DIR="$STAGING_ROOT/LaunchAgents"
 fi
+# The standard launcher has no injected route. Never replace a bound receiver.
+ROUTE_MARKER="$SERVICE_ROOT/data/protected-route.local.json"
+if [[ -e "$ROUTE_MARKER" || -L "$ROUTE_MARKER" ]]; then
+  echo "Protected receiver requires its trusted launcher. Installation stopped." >&2
+  exit 1
+fi
 printf -v SERVICE_ROOT_SHELL '%q' "$SERVICE_ROOT"
 BRIDGE_PLIST_PATH="$LAUNCH_AGENTS_DIR/com.zabaika.telegram-connector-bridge.plist"
 DIGEST_PLIST_PATH="$LAUNCH_AGENTS_DIR/com.zabaika.telegram-connector-digest.plist"

@@ -275,6 +275,9 @@ class TelegramConnectorTests(unittest.TestCase):
         )
 
     def test_cmd_listen_continues_after_retryable_timeout(self) -> None:
+        self.enterContext(patch.object(
+            telegram_connector, "OFFSET_FILE", telegram_connector.PROJECT_ROOT / "offset.local.json"
+        ))
         original_resolve_bridge_secrets = telegram_connector.resolve_bridge_secrets
         original_require_bot_token_from_secrets = telegram_connector.require_bot_token_from_secrets
         original_load_offset = telegram_connector.load_offset

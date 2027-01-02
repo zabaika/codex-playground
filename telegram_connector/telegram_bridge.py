@@ -24,7 +24,7 @@ from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from xml.parsers.expat import ExpatError
 from urllib import error, parse, request
 
@@ -33,6 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from common.json_io import write_json_atomic
 from telegram_shared import secrets as shared_secrets
 from telegram_shared.ai_usage_stats import fetch_ai_usage_summary as shared_fetch_ai_usage_summary
 from telegram_shared.ai_usage_stats import format_ai_usage_summary as shared_format_ai_usage_summary
@@ -45,6 +46,7 @@ from telegram_shared.bot_api import extract_user_id as shared_extract_user_id
 from telegram_shared.bot_api import extract_username as shared_extract_username
 from telegram_shared.bot_api import fetch_updates as shared_fetch_updates
 from telegram_shared.bot_api import load_offset as shared_load_offset
+from telegram_shared.bot_api import read_polling_state
 from telegram_shared.bot_api import save_offset as shared_save_offset
 from telegram_shared.bot_api import split_text_chunks as shared_split_text_chunks
 from telegram_shared.bridge_env import build_child_env as shared_build_child_env
@@ -1544,9 +1546,9 @@ def cmd_send(args: argparse.Namespace) -> int:
     return 0
 
 
-def fetch_updates(token: str, offset: int | None, timeout: int) -> list[dict[str, Any]]:
+def fetch_updates(token: str, offset: int | None, timeout: int, *, callbacks: bool = False) -> list[dict[str, Any]]:
     try:
-        return shared_fetch_updates(token, offset, timeout, api_call_func=api_call)
+        return shared_fetch_updates(token, offset, timeout, api_call_func=api_call, callbacks=callbacks)
     except TelegramApiError as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -1863,14 +1865,89 @@ def create_bridge_supervisor(config, secret_env, access):
     return BridgeSupervisor(config, secret_env, access)
 
 
-def cmd_listen(args: argparse.Namespace) -> int:
+@dataclass(frozen=True)
+class ProtectedRoute:
+    """Trusted composition only. Return an optional reply after a durable decision."""
+    bot: int
+    chat: int
+    handle: Callable[[dict[str, Any]], str | None]
+
+
+def prepare_route(args, token, access, protected):
+    # This file lives with the cursor, independently of optional adapter code.
+    marker = OFFSET_FILE.with_name("protected-route.local.json")
+    stored = read_polling_state(marker)
+    if protected is None:
+        if stored is not None:
+            raise ValueError("Protected route unavailable")
+        return
+    if (args.echo or args.from_scratch or not args.run_commands or not access
+            or not callable(protected.handle) or type(protected.chat) is not int
+            or protected.chat >= 0 or type(protected.bot) is not int or protected.bot <= 0
+            or str(protected.bot) != token.partition(":")[0]
+            or str(protected.chat) in access["chats"]):
+        raise ValueError("Unsafe protected route")
+    binding = {"bot": protected.bot, "chat": protected.chat}
+    if stored is None:
+        write_json_atomic(marker, binding)
+    elif stored != binding:
+        raise ValueError("Protected route changed")
+
+
+def route_one(update, access, protected):
+    """Only unambiguous ordinary messages in allowed chats enter legacy handlers."""
+    kinds = set(update) - {"update_id"}
+    if kinds not in ({"message"}, {"edited_message"}, {"callback_query"}):
+        return "deny"
+    kind, = kinds
+    message = update[kind]
+    if kind == "callback_query" and isinstance(message, dict):
+        message = message.get("message")
+    if not isinstance(message, dict) or not isinstance(message.get("chat"), dict):
+        return "deny"
+    chat = message["chat"].get("id")
+    if type(chat) is int:
+        if chat == protected.chat:
+            return "protected"
+        if kind != "callback_query" and str(chat) in access["chats"]:
+            return "legacy"
+    return "deny"
+
+
+def notify_update(token, update, protected, reply):
+    # The cursor has already advanced. A failed notification cannot reapply a decision.
+    query = update.get("callback_query")
+    try:
+        if isinstance(query, dict):
+            identifier = query.get("id")
+            if isinstance(identifier, str) and identifier.strip():
+                api_call(token, "answerCallbackQuery", {"callback_query_id": identifier})
+        elif reply:
+            message = update["message"] if "message" in update else update["edited_message"]
+            payload = {"chat_id": protected.chat, "text": reply}
+            if "message_thread_id" in message or message.get("is_topic_message"):
+                topic = message.get("message_thread_id")
+                if type(topic) is not int or topic <= 0:
+                    raise ValueError("Invalid reply topic")
+                payload["message_thread_id"] = topic
+            api_call(token, "sendMessage", payload)
+    except (Exception, SystemExit):
+        print("Notification failed after checkpoint.", file=sys.stderr)
+
+
+def cmd_listen(args: argparse.Namespace, *, protected: ProtectedRoute | None = None) -> int:
     from common.python_environment import verify_application_environment
     verify_application_environment(APP_DIR)
     config = load_runtime_config()
     secret_env = resolve_bridge_secrets(config)
     token = require_bot_token_from_secrets(secret_env)
     access = resolve_bridge_access(config) if args.run_commands else None
-    offset = None if args.from_scratch else load_offset()
+    try:
+        prepare_route(args, token, access, protected)
+        offset = None if args.from_scratch else load_offset()
+    except (OSError, ValueError):
+        print("Unsafe route or invalid offset. Polling stopped.", file=sys.stderr)
+        return 1
     print("Listening for Telegram updates.")
 
     with ExitStack() as resources:
@@ -1880,8 +1957,12 @@ def cmd_listen(args: argparse.Namespace) -> int:
             if supervisor is not None and supervisor.error:
                 return 1
             try:
-                updates = fetch_updates(token, offset, args.timeout)
+                updates = (fetch_updates(token, offset, args.timeout, callbacks=True)
+                           if protected else fetch_updates(token, offset, args.timeout))
             except BaseException as exc:
+                if protected and isinstance(exc, (Exception, SystemExit)):
+                    print("Protected poll failed.", file=sys.stderr)
+                    return 1
                 if not is_retryable_listen_error(exc):
                     raise
                 print(
@@ -1898,6 +1979,24 @@ def cmd_listen(args: argparse.Namespace) -> int:
                 continue
 
             for update in updates:
+                if protected:
+                    if (not isinstance(update, dict) or type(update.get("update_id")) is not int
+                            or update["update_id"] < 0):
+                        return 1
+                    if offset is not None and update["update_id"] < offset:
+                        continue
+                    target = route_one(update, access, protected)
+                    if target != "legacy":
+                        try:
+                            reply = protected.handle(update) if target == "protected" else None
+                            next_offset = update["update_id"] + 1
+                            save_offset(next_offset)
+                        except (Exception, SystemExit):
+                            print("Protected admission or checkpoint failed.", file=sys.stderr)
+                            return 1
+                        offset = next_offset
+                        notify_update(token, update, protected, reply)
+                        continue
                 append_inbox(update)
                 print_update(update)
                 name = bridge_command_name(extract_text(update))

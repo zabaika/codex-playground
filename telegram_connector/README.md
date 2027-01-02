@@ -207,3 +207,25 @@ and `prepare` make no model calls. Require `structural_pass=true`,
 Compare prompt versions with the same corpus/model/settings and separate output
 directories and approved scopes. Fresh model runs and reviews establish semantic
 quality; pytest or re-scoring old captures do not.
+
+### Optional protected chat
+
+Only a trusted in-process caller can pass a ProtectedRoute to cmd_listen.
+Keep the same single receiver and data directory. Bind the numeric bot and a
+dedicated chat before adding the bot to the group. Enable command handling,
+disable echo and offset reset, and exclude this chat from legacy access.
+The handler returns an optional reply only after committing its decision
+or recognizing a replay. Raise on temporary failure. The bridge owns the
+checkpoint and sends notifications only after saving it. Replies to messages
+and edits use the original thread when present. Return no reply when the
+route forbids a chat-level response to an unthreaded message. A missing
+or invalid thread ID on a topic message blocks the reply. Protected events
+never enter inbox, console output, history commands or analytics.
+
+Keep protected-route.local.json with the offset across restarts. A bound
+receiver stops without its handler. Stop polling before rollback. Preserve
+both files and the handler journal. Never run an older receiver against
+a queue containing protected events. The standard installer refuses to
+replace a bound runtime. Both the marker and offset must be regular files.
+Polling rejects symbolic links, including broken links. The standard
+installer also stops when the marker is a broken link.
