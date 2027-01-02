@@ -5,7 +5,7 @@ Reviewed artifact:
 - Repo: `Brainicism/bgutil-ytdlp-pot-provider`
 - Tag: `2.0.2`
 - Commit: `26475e9d3665b972c4aeb83b4dbaafcf64b88438`
-- Dependency review: `2026-11-30`
+- Dependency review: `2027-01-02`
 - Exact archive identities: `config/vendor-manifest.toml`
 
 ## What was reviewed
@@ -28,7 +28,7 @@ Reviewed artifact:
 
 1. The Python yt-dlp plugin is lightweight and declares no Python package dependencies.
 2. The server/script side has a much larger Node dependency surface, including `bgutils-js`, `youtubei.js`, `jsdom`, `axios`, `express`, `proxy-agent`, and `canvas`.
-3. A full `npm audit --json` reported zero vulnerabilities after refreshing compatible dependencies. Upstream's unmodified lockfiles still contained vulnerable versions; copying the release locks alone was insufficient.
+3. `npm audit` reported zero vulnerabilities in the reviewed dependency tree. The provider passes URLs directly to Axios. The production install excludes `minimatch` and other development dependencies.
 4. Both lockfiles describe the same package versions and integrity hashes, verified by upstream's `server/scripts/check_lockfiles.ts`. The package and npm lock root both identify the reviewed release.
 5. The common proxy setter permits HTTP, HTTPS and SOCKS only. PAC, FTP, file and data schemes fail before the provider creates its fetch client. This applies to explicit script arguments, HTTP request bodies and `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` fallbacks.
 6. HTTP mode now binds to localhost, requires JSON and rejects browser-originated requests. It remains unauthenticated and is not the chosen steady-state mode. The upstream security fixes are described in [release 2.0.0](https://github.com/Brainicism/bgutil-ytdlp-pot-provider/releases/tag/2.0.0).
@@ -41,7 +41,7 @@ The Python plugin and provider TypeScript sources match the pinned upstream comm
 The provider archive has these explicit local changes:
 
 - `package.json`: replace upstream's `basic-ftp` override with `6.2.6`. Upstream's `6.2.1` is affected by later advisories, including [GHSA-5pm8-86m8-9m6r](https://github.com/patrickjuchli/basic-ftp/security/advisories/GHSA-5pm8-86m8-9m6r).
-- Regenerate the npm and Deno locks with compatible dependency updates. This also fixes newly reported issues in `body-parser`, `follow-redirects`, `ip-address`, `undici` and development dependencies. `ws` is absent from the new dependency graph.
+- The npm and Deno lockfiles pin compatible security updates for runtime and development dependencies. The dependency graph excludes `ws`.
 - `deno.json`: use `nodeModulesDir = "manual"` and a frozen lock. Normal execution consumes the packaged tree rather than materializing dependencies or changing the lock. Preserve upstream's lifecycle-script allowlist; runtime execution does not invoke installation.
 
 ## Rebuilding the reviewed runtime
@@ -61,9 +61,13 @@ Only `canvas` may run its install script. Review any newly introduced lifecycle
 scripts before another rebuild. The resulting tree runs under Deno; Node is a
 build prerequisite, not an additional runtime requirement for script mode.
 The plugin requires Deno 2.4.3 or newer, despite the upstream README's broader
-minimum. This archive was built on macOS ARM64 with Node 26.12.1, npm 11.20.0 and
-Deno 2.9.8. Native `canvas` is platform-specific; review and rebuild for another
-platform instead of relabeling this archive.
+minimum.
+
+The reviewed macOS ARM64 archive was assembled with Node 26.14.0 and npm
+11.21.3 and verified with Deno 2.9.8. After confirming that the package sources
+matched, we reused the audited `canvas` 3.2.3 binary built with Node 26.12.1
+and npm 11.20.0. No lifecycle scripts ran during assembly. For a clean build
+or a different platform, rebuild and verify `canvas` as described above.
 
 Package the complete `server/` tree, including `node_modules`, and the unchanged
 plugin subtree as separate gzip tar archives. Preserve relative symlinks, reject
