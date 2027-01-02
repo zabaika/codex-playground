@@ -94,6 +94,7 @@ class DocumentationContractTest(unittest.TestCase):
                 }.items())
             )
             env = {
+                "HOME": str(root),
                 "PATH": os.defpath,
                 "PYTHON_BIN": sys.executable,
                 "CONFIG_PATH": str(config),

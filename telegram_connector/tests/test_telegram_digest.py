@@ -337,7 +337,8 @@ class TelegramDigestTests(unittest.TestCase):
                 audit.write_text(json.dumps({"run_id": "old", "status": "sent"}))
                 args = telegram_digest.build_parser().parse_args(["run", "--channel", "@fixture"])
                 args.audit_run_id = "fixture-" + failure
-                proxies = {"https": "http://fixture:private@proxy.invalid"} if failure == "proxy" else {}
+                password = "proxy-fixture-redaction-marker"
+                proxies = {"https": f"http://fixture:{password}@proxy.invalid"} if failure == "proxy" else {}
                 expected = ValueError if failure == "proxy" else ModuleNotFoundError
                 modules = {"urllib3": None} if failure == "dependency" else {}
                 with patch.object(telegram_digest, "DIGEST_LAST_ATTEMPT_LOG", audit), \
@@ -352,7 +353,7 @@ class TelegramDigestTests(unittest.TestCase):
                 self.assertEqual(payload["phase"], "starting")
                 self.assertIsNotNone(payload["finished_at"])
                 self.assertTrue(payload["error"])
-                self.assertNotIn("private", str(payload))
+                self.assertNotIn(password, str(payload))
                 resolve.assert_not_called()
 
     def test_http_session_is_closed_after_later_startup_failure(self) -> None:

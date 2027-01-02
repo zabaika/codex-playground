@@ -138,6 +138,7 @@ else:
                         {'TELEGRAM_CONNECTOR_PROJECT_ROOT': str(tmp_path), 'FIXTURE_MODE': mode})
     replies = []
     monkeypatch.setattr(bridge, 'send_text_chunks', lambda *a, **kw: replies.append(a[2]))
+    monkeypatch.setattr(bridge, 'send_text_message', lambda *a, **kw: pytest.fail('unexpected direct reply'))
     if mode.startswith('SIG'):
         def send_signal(argv, **kwargs):
             proc = subprocess.Popen(argv, cwd=kwargs['cwd'], env=kwargs['env'],

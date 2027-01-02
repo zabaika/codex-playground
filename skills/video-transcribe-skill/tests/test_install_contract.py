@@ -112,6 +112,7 @@ class VideoTranscribeInstallContractTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env={
+                    "HOME": tmpdir,
                     "CODEX_HOME": str(codex_home),
                     "CODEX_AUDITED_ARTIFACTS_ROOT": str(artifacts_root),
                     "PYTHON_BIN": sys.executable,
