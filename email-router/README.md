@@ -44,7 +44,7 @@ text and HTML alternatives:
 | Delivery rescheduling action, without the preceding category | 15 |
 | Threat of access restriction or parcel return (EN, ES, RU, shared category) | 10 |
 | An action link outside the sender's registered domain | 10 |
-| Brand impersonation inferred from domains in the body | 25 |
+| Brand impersonation with or without a matching domain in the body | 25 |
 | Other existing English scam phrases | 20 |
 | More than 15 distinct web link hosts | 10 |
 
@@ -60,8 +60,16 @@ before the public suffix of domains in body text, including contact addresses.
 The comparison ignores case, accents, spaces and hyphens. When a match exists,
 the sender and at least one recognized action link must both fall outside
 all matching registered domains to score. The sender and link can share a
-domain. Without a matching claim this signal adds no points. No brand list
-or external lookup is required.
+domain.
+
+Without a matching claim, the display name must be a single alphanumeric
+word of 2–30 characters with at least two uppercase letters. It must appear
+as a separate word in the body outside web URLs. The message must threaten
+access restriction and link to a credential, identity or payment action
+outside the sender's registered domain. Neither registered domain's label
+may match the name. A parcel return threat alone does not qualify.
+Both checks share one 25-point signal and require no brand list or lookup.
+The same action patterns apply to message text and link captions.
 
 These are heuristic rules, not a trained classifier or a guarantee of phishing
 detection. Benign urgent messages and third-party payment services can trigger

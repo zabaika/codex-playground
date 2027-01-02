@@ -251,6 +251,81 @@ test("a plain-text brand claim requires an action-bearing link", async t => {
   }
 });
 
+test("credential requests in prose score without a button or threat", async t => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(record));
+  for (const body of ["Necesitamos que verifiques y actualices tus datos de acceso.",
+    "Verifique sus datos.", "Verifique su identidad.", "Verify your login details.", "Проверьте свои данные."]) {
+    await worker.email(message({ body, headers: { "content-type": "text/plain; charset=utf-8" } }), environment());
+    const decision = logs.pop();
+    assert.equal(decision.score, 20, body);
+    assert.deepEqual(decision.signals, ["credential_request"]);
+  }
+});
+
+test("authenticated credential lures without a claimed domain reach quarantine in ES, EN and RU", async t => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(record));
+  for (const [request, threat, caption] of [
+    ["Necesitamos que verifiques y actualices tus datos de acceso.",
+      "El acceso a determinadas funciones de tu cuenta podría quedar limitado.", "Verificar mis datos"],
+    ["Verify your login details.", "Access to your account may be restricted.", "Confirm my identity"],
+    ["Подтвердите свои данные.", "Доступ к вашей учетной записи может быть ограничен.", "Проверить мои данные"]
+  ]) {
+    const env = environment();
+    const m = message({ headers: { from: "BBVA <alice@sender.example>",
+      "content-type": "text/html; charset=utf-8", "authentication-results": PASS_AUTH },
+      body: "<p>BBVA</p><p>" + request + " " + threat + "</p>" +
+        '<a href="https://action.example.net/">' + caption + "</a>" });
+    await worker.email(m, env);
+    assert.deepEqual(m.forwarded, []);
+    assert.equal(env.entries[0].metadata.score, 65);
+    assert.equal(env.entries[0].metadata.verdict, "spam");
+    assert.deepEqual(logs.pop().signals,
+      ["credential_request", "account_threat", "external_action_link", "brand_impersonation"]);
+  }
+});
+
+test("Russian access restrictions without an auxiliary verb retain quarantine", async t => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(record));
+  for (const threat of ["Доступ ограничен", "Ваша учетная запись заблокирована"]) {
+    const env = environment();
+    const m = message({ headers: { from: "BBVA <alice@sender.example>",
+      "content-type": "text/html; charset=utf-8", "authentication-results": PASS_AUTH },
+      body: "<p>bbva.com. " + threat + ".</p>" +
+        '<a href="https://action.example.net/">Подтвердите данные</a>' });
+    await worker.email(m, env);
+    const decision = logs.pop();
+    assert.equal(decision.score, 65, threat);
+    assert.ok(decision.signals.includes("account_threat"));
+    assert.deepEqual(m.forwarded, []);
+    assert.equal(env.entries[0].metadata.verdict, "spam");
+  }
+});
+
+test("implicit brand mismatch needs each condition and a sensitive external action", async t => {
+  const logs = [];
+  t.mock.method(console, "log", record => logs.push(record));
+  const threat = "Your account could be limited.";
+  for (const [name, mention, sender, target, warning, caption, expected] of [
+    ["MyBank", "MyBank", "example.org", "example.net", threat, "Verify my identity", true],
+    ["Alice", "Alice", "example.org", "example.net", threat, "Verify my identity", false],
+    ["BBVA", "BBVAplus", "example.org", "example.net", threat, "Verify my identity", false],
+    ["BBVA", "BBVA", "news.bbva.es", "example.net", threat, "Verify my identity", false],
+    ["BBVA", "BBVA", "example.org", "auth.bbva.es", threat, "Verify my identity", false],
+    ["BBVA", "BBVA", "example.org", "auth.example.org", threat, "Verify my identity", false],
+    ["BBVA", "BBVA", "example.org", "example.net", "Parcel will be returned.", "Verify my identity", false],
+    ["BBVA", "BBVA", "example.org", "example.net", threat, "Reschedule delivery", false],
+    ["BBVA", "BBVA", "example.org", "example.net", threat, "Privacy policy", false]
+  ]) {
+    const m = message({ headers: { from: name + " <alice@" + sender + ">" },
+      body: mention + " Update your credentials. " + warning + "\n\n" + caption + "\nhttps://" + target });
+    await worker.email(m, environment());
+    assert.equal(logs.pop().signals.includes("brand_impersonation"), expected, m.headers.get("from"));
+  }
+});
+
 test("MAIL FROM SPF is independent of HELO and quoted property values", async () => {
   for (const [auth, score] of [
     ["spf=softfail smtp.mailfrom=alice@sender.example", 10],
